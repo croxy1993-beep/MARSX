@@ -1,0 +1,25 @@
+name: Build MARSX
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Proje alt klasörde olduğu için tam yol veriyoruz
+      - name: Publish (tek dosya exe)
+        run: dotnet publish MarsX-proje/marsx/MarsX.csproj -c Release -o out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MARSX-exe
+          path: out/MarsX.exe
