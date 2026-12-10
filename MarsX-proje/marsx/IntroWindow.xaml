@@ -1,0 +1,52 @@
+<Window x:Class="MarsX.IntroWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MarsX"
+        Title="MARSX" Width="920" Height="540"
+        WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="#050102" Loaded="Window_Loaded">
+    <Grid x:Name="Root" ClipToBounds="True">
+        <Image Source="bg.png" Stretch="UniformToFill" Opacity="0.9"/>
+        <local:StarField/>
+
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,-40,0,0">
+            <Grid Width="320" Height="320">
+                <Ellipse x:Name="Glow" Width="320" Height="320" Opacity="0.25">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="#AAFF2020" Offset="0"/>
+                            <GradientStop Color="#00FF2020" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+                <Image x:Name="Logo" Source="logo.png" Width="220" Height="220"
+                       Opacity="0" RenderTransformOrigin="0.5,0.5">
+                    <Image.RenderTransform>
+                        <ScaleTransform x:Name="LogoScale" ScaleX="0.6" ScaleY="0.6"/>
+                    </Image.RenderTransform>
+                </Image>
+            </Grid>
+            <TextBlock x:Name="TitleText" Text="M A R S X" FontSize="40" FontWeight="Bold"
+                       Foreground="White" HorizontalAlignment="Center" Opacity="0">
+                <TextBlock.RenderTransform>
+                    <TranslateTransform x:Name="TitleShift" Y="14"/>
+                </TextBlock.RenderTransform>
+            </TextBlock>
+            <TextBlock x:Name="SubText" Text="OYUN PERFORMANS MOTORU" FontSize="12" FontWeight="SemiBold"
+                       Foreground="#FF2D3A" HorizontalAlignment="Center" Margin="0,6,0,0" Opacity="0"/>
+        </StackPanel>
+
+        <StackPanel VerticalAlignment="Bottom" Margin="120,0,120,34">
+            <TextBlock x:Name="StatusText" Text="Başlatılıyor…" FontSize="12"
+                       Foreground="#B8A9AD" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+            <Border Height="4" Background="#33FFFFFF" CornerRadius="2" ClipToBounds="True">
+                <Border Background="#FF2D3A" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                    <Border.RenderTransform>
+                        <ScaleTransform x:Name="BarScale" ScaleX="0"/>
+                    </Border.RenderTransform>
+                </Border>
+            </Border>
+        </StackPanel>
+    </Grid>
+</Window>
