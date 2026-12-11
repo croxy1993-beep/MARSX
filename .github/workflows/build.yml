@@ -21,7 +21,7 @@ jobs:
 
       # Sürüm numarası = 1.0.<çalışma sayısı>; otomatik güncelleme bunu karşılaştırır
       - name: Publish (tek dosya exe)
-        run: dotnet publish MarsX-proje/marsx/MarsX.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
+                run: dotnet publish MarsX-proje/marsx/marsx/MarsX.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
 
       - name: Release oluştur
         uses: softprops/action-gh-release@v2
