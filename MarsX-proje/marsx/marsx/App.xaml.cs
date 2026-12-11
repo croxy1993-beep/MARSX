@@ -32,6 +32,15 @@ public partial class App : Application
         }
         catch { }
 
+        // Windows ile başlayınca (--minimized) animasyon yok, küçülmüş açılır
+        if (e.Args.Contains("--minimized"))
+        {
+            var m = new MainWindow { WindowState = WindowState.Minimized };
+            MainWindow = m;
+            m.Show();
+            return;
+        }
+
         new IntroWindow().Show();
     }
 

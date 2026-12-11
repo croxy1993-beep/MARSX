@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,10 +15,11 @@ public partial class MainWindow : Window
     private readonly Booster _boost = new();
     private readonly Tweaks _tweaks = new();
     private readonly Sensors _sensors = new();
+    private readonly MemoryCleaner _cleaner = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private HashSet<string> _games = Booster.LoadGames();
 
-    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy;
+    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy, _cleanBusy, _loadingUi;
     private int _n;
     private double _gpu = -1, _cpu, _ram;
     private string _gameName; // çalışan oyunun adı, yoksa null
@@ -54,8 +56,10 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         VersionText.Text = "v" + Updater.Current.ToString(3);
+        LoadSettingsUi();
         _timer.Start();
         Log("MARSX hazır.");
+        if (AppSettings.Current.AutoArm) SetArmed(true);
 
         await RunScan();     // her açılışta tarama
         await RunHealth();   // sağlık kontrolü
@@ -78,15 +82,152 @@ public partial class MainWindow : Window
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
     // ---------- Sekmeler ----------
-    private void TabMain_Click(object sender, RoutedEventArgs e) => ShowTab(true);
-    private void TabTools_Click(object sender, RoutedEventArgs e) => ShowTab(false);
+    private void TabMain_Click(object sender, RoutedEventArgs e) => ShowTab(0);
+    private void TabTools_Click(object sender, RoutedEventArgs e) => ShowTab(1);
+    private void TabSettings_Click(object sender, RoutedEventArgs e) => ShowTab(2);
 
-    private void ShowTab(bool main)
+    private void ShowTab(int i)
     {
-        PageMain.Visibility = main ? Visibility.Visible : Visibility.Collapsed;
-        PageTools.Visibility = main ? Visibility.Collapsed : Visibility.Visible;
-        TabMain.Style = (Style)FindResource(main ? "RedBtn" : "GhostBtn");
-        TabTools.Style = (Style)FindResource(main ? "GhostBtn" : "RedBtn");
+        PageMain.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
+        PageTools.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
+        PageSettings.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+        TabMain.Style = (Style)FindResource(i == 0 ? "RedBtn" : "GhostBtn");
+        TabTools.Style = (Style)FindResource(i == 1 ? "RedBtn" : "GhostBtn");
+        TabSettings.Style = (Style)FindResource(i == 2 ? "RedBtn" : "GhostBtn");
+    }
+
+    // ---------- Ayarlar ----------
+    private void LoadSettingsUi()
+    {
+        _loadingUi = true;
+        var st = AppSettings.Current;
+        Aggressive.IsChecked = st.Aggressive;
+        RestoreChk.IsChecked = st.RestoreApps;
+        SetStartup.IsChecked = st.StartWithWindows;
+        SetAutoArm.IsChecked = st.AutoArm;
+        SetDeep.IsChecked = st.DeepTweaks;
+        SetPurge.IsChecked = st.PurgeStandby;
+        try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
+        KillBox.Text = st.ExtraKill;
+        SafeBox.Text = st.ExtraSafe;
+        _loadingUi = false;
+    }
+
+    // Ana sayfadaki iki onay kutusu
+    private void OptChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        AppSettings.Current.Aggressive = Aggressive.IsChecked == true;
+        AppSettings.Current.RestoreApps = RestoreChk.IsChecked == true;
+        AppSettings.Current.Save();
+    }
+
+    // Ayarlar sayfasındaki onay kutuları (anında kaydedilir)
+    private async void SettingChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        var st = AppSettings.Current;
+        bool startupChanged = st.StartWithWindows != (SetStartup.IsChecked == true);
+        st.StartWithWindows = SetStartup.IsChecked == true;
+        st.AutoArm = SetAutoArm.IsChecked == true;
+        st.DeepTweaks = SetDeep.IsChecked == true;
+        st.PurgeStandby = SetPurge.IsChecked == true;
+        st.Save();
+        if (startupChanged)
+        {
+            bool on = st.StartWithWindows;
+            await Task.Run(() => Startup.Set(on));
+            Log(on ? "Windows ile başlatma açıldı." : "Windows ile başlatma kapatıldı.");
+        }
+        SettingsHint.Text = "Kaydedildi.";
+    }
+
+    private void SaveLists_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            File.WriteAllText(Booster.GamesFile, GamesBox.Text);
+            _games = Booster.LoadGames();
+            AppSettings.Current.ExtraKill = KillBox.Text;
+            AppSettings.Current.ExtraSafe = SafeBox.Text;
+            AppSettings.Current.Save();
+            SettingsHint.Text = "Listeler kaydedildi, bir sonraki oyunda geçerli.";
+            Log("Ayarlar kaydedildi.");
+        }
+        catch (Exception ex) { SettingsHint.Text = "Kaydedilemedi: " + ex.Message; }
+    }
+
+    private async void ListRunning_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsHint.Text = "Çalışan uygulamalar taranıyor…";
+        var items = await Task.Run(() =>
+        {
+            int session = Process.GetCurrentProcess().SessionId;
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var agg = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    string n = p.ProcessName;
+                    if (p.SessionId != session || Booster.IsSafeName(n)) continue;
+                    string path = null;
+                    try { path = p.MainModule?.FileName; } catch { }
+                    if (path == null || path.StartsWith(win, StringComparison.OrdinalIgnoreCase)) continue;
+                    agg[n] = agg.TryGetValue(n, out long cur) ? cur + p.WorkingSet64 : p.WorkingSet64;
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+            return agg.Where(kv => kv.Value >= 30L * 1024 * 1024)
+                      .OrderByDescending(kv => kv.Value)
+                      .Take(40)
+                      .Select(kv => new KeyValuePair<string, long>(kv.Key, kv.Value / 1048576))
+                      .ToList();
+        });
+
+        RunningList.Items.Clear();
+        foreach (var kv in items)
+            RunningList.Items.Add(new ListBoxItem { Content = $"{kv.Key}  ·  {kv.Value} MB", Tag = kv.Key });
+        SettingsHint.Text = "Kapatmak istediğine çift tıkla, listeye eklenir. Sonra KAYDET.";
+    }
+
+    private void RunningList_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (RunningList.SelectedItem is ListBoxItem it && it.Tag is string name)
+        {
+            var cur = KillBox.Text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            if (!cur.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                cur.Add(name);
+                KillBox.Text = string.Join("\r\n", cur);
+                SettingsHint.Text = $"{name} eklendi. KAYDET'e bas.";
+            }
+        }
+    }
+
+    // BIOS'u MARSX değiştirmez; rehber verir ve istersen BIOS ekranına yeniden başlatır
+    private void BiosBtn_Click(object sender, RoutedEventArgs e)
+    {
+        const string guide =
+            "BIOS AYARLARI İÇİN REHBER (MARSX bunları senin yerine DEĞİŞTİRMEZ)\n\n" +
+            "1) RAM: XMP / DOCP / EXPO profilini aç. RAM'in etiketindeki hızda çalışır.\n" +
+            "2) Resizable BAR: 'Above 4G Decoding' ve 'Re-Size BAR Support' açık olsun (ekran kartına göre kazanç değişir).\n" +
+            "3) CPU Boost / Turbo (Precision Boost) açık kalsın, güç tasarrufu ayarlarına (C-State) dokunma.\n" +
+            "4) PCIe yuvasını 'Auto' bırak. Kart x16 hızında çalışmalı.\n" +
+            "5) Emin olmadığın ayara dokunma, voltaj ve overclock ayarlarına dokunma.\n\n" +
+            "BIOS ekranına şimdi yeniden başlatılsın mı? Açık işlerini önce kaydet.";
+
+        if (MessageBox.Show(guide, "MARSX · BIOS Rehberi", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+
+        var ok = MessageBox.Show(
+            "BIOS'ta yapacağın değişiklikler tamamen senin sorumluluğundadır. Yanlış ayar sistemin açılmamasına yol açabilir; MARSX BIOS ayarlarını değiştirmez ve sonuçlarından sorumlu tutulamaz.\n\n" +
+            "Bunu anladığını ve devam etmek istediğini onaylıyor musun?",
+            "MARSX · Onay", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (ok != MessageBoxResult.Yes) return;
+
+        try { Process.Start(new ProcessStartInfo("shutdown", "/r /fw /t 5") { CreateNoWindow = true, UseShellExecute = false }); }
+        catch (Exception ex) { SettingsHint.Text = "Yeniden başlatılamadı: " + ex.Message; }
     }
 
     // ---------- Otomatik güncelleme ----------
@@ -247,6 +388,21 @@ public partial class MainWindow : Window
 
         if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
+        // RAM temizleyici: oyun modu açıkken, boş bellek bittiğinde bekleme listesini boşaltır
+        if (_boost.Active && AppSettings.Current.PurgeStandby && _n % 5 == 0 && !_cleanBusy)
+        {
+            _cleanBusy = true;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    string msg = _cleaner.TryClean();
+                    if (msg != null) Dispatcher.Invoke(() => Log(msg));
+                }
+                finally { _cleanBusy = false; }
+            });
+        }
+
         if (++_n % 2 == 0 && !_busy) CheckGame();
         UpdateBottleneck();
     }
@@ -296,6 +452,7 @@ public partial class MainWindow : Window
     {
         _busy = true;
         bool aggr = Aggressive.IsChecked == true;
+        bool deep = AppSettings.Current.DeepTweaks;
         try
         {
             _sessionStart = DateTime.Now;
@@ -303,7 +460,7 @@ public partial class MainWindow : Window
 
             var lines = await Task.Run(() =>
             {
-                var l = _tweaks.Apply();                       // güç planı, servisler, Game Bar, zamanlayıcı
+                var l = _tweaks.Apply(deep);                   // güç planı, servisler, Game Bar, zamanlayıcı
                 l.AddRange(_boost.Apply(g, aggr, _games));      // öncelik, kapatma, RAM
                 return l;
             });
@@ -346,9 +503,11 @@ public partial class MainWindow : Window
         finally { _busy = false; }
     }
 
-    private void ArmBtn_Click(object sender, RoutedEventArgs e)
+    private void ArmBtn_Click(object sender, RoutedEventArgs e) => SetArmed(!_armed);
+
+    private void SetArmed(bool on)
     {
-        _armed = !_armed;
+        _armed = on;
         ArmText.Text = _armed ? "OTOMATİK MOD: AÇIK" : "OTOMATİK MODU AÇ";
         if (_armed) ArmBtn.Background = B("#1F8A4C");
         else ArmBtn.ClearValue(Control.BackgroundProperty); // stilin kırmızı gradyanına dön

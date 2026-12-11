@@ -40,14 +40,25 @@ public sealed class Tweaks
     private static readonly string StateFile = Path.Combine(Booster.DataDir, "state.txt");
 
     // Oyun sırasında durdurulacak, FPS'e dokunmayan arka plan servisleri
-    private static readonly string[] Services = { "SysMain", "WSearch", "DiagTrack" };
+    private static readonly string[] BaseServices = { "SysMain", "WSearch", "DiagTrack" };
+
+    // Gelişmiş Windows temizliği: arka planda disk/ağ/CPU yiyen Windows servisleri
+    // (Windows Update, Teslim Optimizasyonu, hata raporlama, Haritalar)
+    private static readonly string[] DeepServices = { "wuauserv", "DoSvc", "WerSvc", "MapsBroker" };
 
     // (HKCU anahtarı, değer adı, oyun sırasındaki değer)
-    private static readonly (string key, string name, int value)[] RegTweaks =
+    private static readonly (string key, string name, int value)[] BaseReg =
     {
         (@"System\GameConfigStore", "GameDVR_Enabled", 0),
         (@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0),
         (@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1)
+    };
+
+    // Gelişmiş: şeffaflık efekti kapalı (DWM'in GPU yükü azalır), oyun sırasında bildirim yok
+    private static readonly (string key, string name, int value)[] DeepReg =
+    {
+        (@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0),
+        (@"Software\Microsoft\Windows\CurrentVersion\PushNotifications", "ToastEnabled", 0)
     };
 
     [DllImport("ntdll.dll")]
@@ -56,7 +67,7 @@ public sealed class Tweaks
     private readonly List<string> _state = new();
     public bool Active { get; private set; }
 
-    public List<string> Apply()
+    public List<string> Apply(bool deep)
     {
         var log = new List<string>();
         if (Active) return log;
@@ -80,7 +91,7 @@ public sealed class Tweaks
         }
 
         // 2) Servisler
-        foreach (var svc in Services)
+        foreach (var svc in deep ? BaseServices.Concat(DeepServices) : BaseServices)
         {
             try
             {
@@ -93,7 +104,7 @@ public sealed class Tweaks
         }
 
         // 3) Game Bar kaydı kapalı, Oyun Modu açık
-        foreach (var t in RegTweaks)
+        foreach (var t in deep ? BaseReg.Concat(DeepReg) : BaseReg)
         {
             try
             {
@@ -107,7 +118,7 @@ public sealed class Tweaks
             }
             catch { }
         }
-        log.Add("Game Bar kaydı kapatıldı, Windows Oyun Modu açık.");
+        log.Add(deep ? "Game Bar kaydı, şeffaflık ve bildirimler kapatıldı; Windows Oyun Modu açık." : "Game Bar kaydı kapatıldı, Windows Oyun Modu açık.");
 
         // 4) Zamanlayıcı çözünürlüğü 0,5 ms (etkisi Windows sürümüne göre değişir)
         try

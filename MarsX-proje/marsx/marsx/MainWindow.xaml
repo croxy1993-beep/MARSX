@@ -149,7 +149,9 @@
                         <Button x:Name="TabMain" Content="OYUN MODU" Style="{StaticResource RedBtn}"
                                 Padding="22,8" Margin="0,0,10,0" Click="TabMain_Click"/>
                         <Button x:Name="TabTools" Content="ÖLÇÜM VE KONTROL" Style="{StaticResource GhostBtn}"
-                                Padding="22,8" Click="TabTools_Click"/>
+                                Padding="22,8" Margin="0,0,10,0" Click="TabTools_Click"/>
+                        <Button x:Name="TabSettings" Content="AYARLAR" Style="{StaticResource GhostBtn}"
+                                Padding="22,8" Click="TabSettings_Click"/>
                     </StackPanel>
 
                     <Grid x:Name="PageMain" Grid.Row="1">
@@ -196,9 +198,9 @@
 
                             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                                 <CheckBox x:Name="Aggressive" Style="{StaticResource MarsCheck}"
-                                          Content="Agresif mod (200 MB üstü tüm uygulamaları kapat)" Margin="0,0,26,0"/>
+                                          Content="Agresif mod (200 MB üstü tüm uygulamaları kapat)" Margin="0,0,26,0" Click="OptChanged"/>
                                 <CheckBox x:Name="RestoreChk" Style="{StaticResource MarsCheck}"
-                                          Content="Oyun bitince geri aç" IsChecked="True"/>
+                                          Content="Oyun bitince geri aç" IsChecked="True" Click="OptChanged"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -311,6 +313,59 @@
                                 <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="HealthList"/>
                                 </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- AYARLAR sayfası -->
+                    <Grid x:Name="PageSettings" Grid.Row="1" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcSliders}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                    <TextBlock Text="AYARLAR" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+
+                                <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="0,0,10,0">
+                                        <CheckBox x:Name="SetStartup" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Windows ile birlikte başlat (küçülmüş açılır)" Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetAutoArm" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Açılışta otomatik modu aç" Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetDeep" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Gelişmiş Windows temizliği (Windows Update, Teslim Optimizasyonu, hata raporlama, şeffaflık, bildirimler)"
+                                                  Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetPurge" Style="{StaticResource MarsCheck}" Margin="0,0,0,14"
+                                                  Content="RAM temizleyici (boş bellek bitince bekleme listesini boşalt)" Click="SettingChanged"/>
+
+                                        <TextBlock Text="OYUN LİSTESİ (satır başına bir süreç adı, .exe olmadan)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="GamesBox" Style="{StaticResource MarsBox}" Height="90" Margin="0,6,0,14"/>
+
+                                        <TextBlock Text="OYUN SIRASINDA KAPATILACAK UYGULAMALAR (tepsideki gereksizler)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="KillBox" Style="{StaticResource MarsBox}" Height="90" Margin="0,6,0,8"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" HorizontalAlignment="Left"
+                                                Content="ÇALIŞAN UYGULAMALARI LİSTELE" Click="ListRunning_Click"/>
+                                        <ListBox x:Name="RunningList" Height="130" Margin="0,8,0,14" Background="#CC1A0A0E"
+                                                 BorderBrush="#5A1C26" ItemContainerStyle="{StaticResource MarsItem}"
+                                                 MouseDoubleClick="RunningList_DoubleClick"/>
+
+                                        <TextBlock Text="ASLA DOKUNULMAYACAK UYGULAMALAR" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="SafeBox" Style="{StaticResource MarsBox}" Height="70" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
+                                    <Button Style="{StaticResource RedBtn}" Content="KAYDET" Padding="26,10" Margin="0,0,10,0" Click="SaveLists_Click"/>
+                                    <Button Style="{StaticResource GhostBtn}" Content="BIOS REHBERİ" Padding="20,10" Margin="0,0,14,0" Click="BiosBtn_Click"/>
+                                    <TextBlock x:Name="SettingsHint" Foreground="#8F7C81" FontSize="12" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" MaxWidth="300"/>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </Grid>

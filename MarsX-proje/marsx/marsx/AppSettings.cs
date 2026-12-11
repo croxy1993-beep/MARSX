@@ -1,0 +1,55 @@
+using System.IO;
+using System.Text.Json;
+
+namespace MarsX;
+
+// Uygulama içi ayarlar: %AppData%\MarsX\settings.json
+public sealed class AppSettings
+{
+    public bool AutoArm { get; set; } = false;          // açılışta otomatik mod
+    public bool Aggressive { get; set; } = false;       // 200 MB üstü uygulamaları da kapat
+    public bool RestoreApps { get; set; } = true;       // oyun bitince kapatılanları geri aç
+    public bool StartWithWindows { get; set; } = false; // Windows ile başlat (küçülmüş)
+    public bool DeepTweaks { get; set; } = true;        // Windows Update, hata raporlama, şeffaflık, bildirimler
+    public bool PurgeStandby { get; set; } = true;      // RAM temizleyici
+    public string ExtraKill { get; set; } = "";         // oyun sırasında kapatılacaklar (satır başına bir süreç adı)
+    public string ExtraSafe { get; set; } = "";         // asla dokunulmayacaklar
+
+    private static readonly string FilePath = Path.Combine(Booster.DataDir, "settings.json");
+
+    public static AppSettings Current { get; } = Load();
+
+    private static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+        }
+        catch { }
+        return new AppSettings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Booster.DataDir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    // Satır başına bir süreç adı -> küçük/büyük harf duyarsız küme
+    public static HashSet<string> Lines(string text)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in (text ?? "").Split('\n', '\r'))
+        {
+            string t = raw.Trim();
+            if (t.Length == 0 || t.StartsWith("#")) continue;
+            set.Add(t.Replace(".exe", "", StringComparison.OrdinalIgnoreCase));
+        }
+        return set;
+    }
+}

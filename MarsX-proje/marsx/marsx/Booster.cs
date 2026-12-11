@@ -79,6 +79,8 @@ public sealed class Booster
         return set;
     }
 
+    public static bool IsSafeName(string name) => Safe.Contains(name);
+
     public static Process FindGame(HashSet<string> names)
     {
         Process found = null;
@@ -118,15 +120,18 @@ public sealed class Booster
         int lowered = 0, trimmed = 0;
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
+        var extraKill = AppSettings.Lines(AppSettings.Current.ExtraKill);
+        var extraSafe = AppSettings.Lines(AppSettings.Current.ExtraSafe);
+
         foreach (var p in Process.GetProcesses())
         {
             try
             {
                 if (p.Id == me || (game != null && p.Id == game.Id)) continue;
                 string name = p.ProcessName;
-                if (Safe.Contains(name) || gameNames.Contains(name)) continue;
+                if (Safe.Contains(name) || extraSafe.Contains(name) || gameNames.Contains(name)) continue;
 
-                bool listed = Array.Exists(KillList, k => k.Equals(name, StringComparison.OrdinalIgnoreCase));
+                bool listed = extraKill.Contains(name) || Array.Exists(KillList, k => k.Equals(name, StringComparison.OrdinalIgnoreCase));
                 long ws = p.WorkingSet64;
                 bool mine = p.SessionId == session;
 

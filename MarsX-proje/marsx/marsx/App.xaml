@@ -217,5 +217,42 @@
             </Setter>
         </Style>
 
+        <!-- ===== Metin kutusu ===== -->
+        <Style x:Key="MarsBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#CC1A0A0E"/>
+            <Setter Property="Foreground" Value="#EDE6E8"/>
+            <Setter Property="CaretBrush" Value="#FF2D3A"/>
+            <Setter Property="BorderBrush" Value="#5A1C26"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+        </Style>
+
+        <!-- ===== Liste öğesi ===== -->
+        <Style x:Key="MarsItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="#CFC2C6"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#22FF2D3A"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#55FF2D3A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
     </Application.Resources>
 </Application>
