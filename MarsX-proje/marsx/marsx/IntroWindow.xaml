@@ -1,0 +1,25 @@
+<Window x:Class="MarsX.IntroWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MARSX" Width="960" Height="642"
+        WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="Black" Loaded="Window_Loaded">
+    <Grid x:Name="Root" ClipToBounds="True">
+        <!-- GIF'in 9 karesi üst üste; opaklıkla yumuşak geçiş (GPU, 60 FPS) -->
+        <Grid x:Name="Stack" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
+            </Grid.RenderTransform>
+            <Image x:Name="F0" Source="intro0.jpg" Stretch="UniformToFill"/>
+            <Image x:Name="F1" Source="intro1.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F2" Source="intro2.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F3" Source="intro3.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F4" Source="intro4.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F5" Source="intro5.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F6" Source="intro6.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F7" Source="intro7.jpg" Stretch="UniformToFill" Opacity="0"/>
+            <Image x:Name="F8" Source="intro8.jpg" Stretch="UniformToFill" Opacity="0"/>
+        </Grid>
+    </Grid>
+</Window>
