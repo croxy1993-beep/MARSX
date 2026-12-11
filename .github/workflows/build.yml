@@ -5,7 +5,6 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-# Release oluşturmak için yazma izni
 permissions:
   contents: write
 
@@ -19,11 +18,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      # Sürüm numarası = 1.0.<çalışma sayısı>; otomatik güncelleme bunu karşılaştırır
-      - name: Publish (tek dosya exe)
-                run: dotnet publish MarsX-proje/marsx/marsx/MarsX.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
+      - name: Publish
+        run: dotnet publish MarsX-proje/marsx/marsx/MarsX.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
 
-      - name: Release oluştur
+      - name: Release olustur
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
