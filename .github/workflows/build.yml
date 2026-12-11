@@ -5,6 +5,10 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+# Release oluşturmak için yazma izni
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -15,11 +19,14 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      # Proje alt klasörde olduğu için tam yol veriyoruz
+      # Sürüm numarası = 1.0.<çalışma sayısı>; otomatik güncelleme bunu karşılaştırır
       - name: Publish (tek dosya exe)
-        run: dotnet publish MarsX-proje/marsx/MarsX.csproj -c Release -o out
+        run: dotnet publish MarsX-proje/marsx/MarsX.csproj -c Release -o out -p:Version=1.0.${{ github.run_number }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Release oluştur
+        uses: softprops/action-gh-release@v2
         with:
-          name: MARSX-exe
-          path: out/MarsX.exe
+          tag_name: v1.0.${{ github.run_number }}
+          name: MARSX v1.0.${{ github.run_number }}
+          files: out/MarsX.exe
+          make_latest: true
