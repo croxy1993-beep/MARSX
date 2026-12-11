@@ -12,14 +12,23 @@ namespace MarsX;
 public partial class MainWindow : Window
 {
     private readonly Booster _boost = new();
+    private readonly Tweaks _tweaks = new();
     private readonly Sensors _sensors = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private HashSet<string> _games = Booster.LoadGames();
 
-    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy;
+    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy;
     private int _n;
     private double _gpu = -1, _cpu, _ram;
     private string _gameName; // çalışan oyunun adı, yoksa null
+
+    // Oturum raporu
+    private DateTime _sessionStart;
+    private double _sumCpu, _sumRam;
+    private int _ticks;
+
+    // FPS ölçümü
+    private PerfResult _before, _after;
 
     public MainWindow()
     {
@@ -49,13 +58,15 @@ public partial class MainWindow : Window
         Log("MARSX hazır.");
 
         await RunScan();     // her açılışta tarama
+        await RunHealth();   // sağlık kontrolü
         await AutoUpdate();  // yeni sürüm varsa kendini günceller
     }
 
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
     {
-        // Çıkışta güç planı eski haline dönsün
+        // Çıkışta tüm sistem ayarları eski haline dönsün
         if (_boost.Active) _boost.Revert(RestoreChk.IsChecked == true);
+        if (_tweaks.Active) _tweaks.Revert();
     }
 
     private void TitleBar_Down(object sender, MouseButtonEventArgs e)
@@ -65,6 +76,18 @@ public partial class MainWindow : Window
 
     private void Min_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ---------- Sekmeler ----------
+    private void TabMain_Click(object sender, RoutedEventArgs e) => ShowTab(true);
+    private void TabTools_Click(object sender, RoutedEventArgs e) => ShowTab(false);
+
+    private void ShowTab(bool main)
+    {
+        PageMain.Visibility = main ? Visibility.Visible : Visibility.Collapsed;
+        PageTools.Visibility = main ? Visibility.Collapsed : Visibility.Visible;
+        TabMain.Style = (Style)FindResource(main ? "RedBtn" : "GhostBtn");
+        TabTools.Style = (Style)FindResource(main ? "GhostBtn" : "RedBtn");
+    }
 
     // ---------- Otomatik güncelleme ----------
     private async Task AutoUpdate()
@@ -126,6 +149,81 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Sağlık kontrolü ----------
+    private async void HealthBtn_Click(object sender, RoutedEventArgs e) => await RunHealth();
+
+    private async Task RunHealth()
+    {
+        try
+        {
+            var list = await Task.Run(() => Health.Run());
+            HealthList.Items.Clear();
+            foreach (var (ok, text) in list)
+            {
+                HealthList.Items.Add(new TextBlock
+                {
+                    Text = (ok ? "✔  " : "⚠  ") + text,
+                    Foreground = B(ok ? "#7FE3A5" : "#FFB84D"),
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 13,
+                    Margin = new Thickness(0, 0, 0, 8)
+                });
+            }
+        }
+        catch (Exception ex) { Log("Sağlık kontrolü hatası: " + ex.Message); }
+    }
+
+    // ---------- FPS ölçümü ----------
+    private async void PerfBefore_Click(object sender, RoutedEventArgs e) => await Measure(true);
+    private async void PerfAfter_Click(object sender, RoutedEventArgs e) => await Measure(false);
+
+    private async Task Measure(bool before)
+    {
+        if (_perfBusy) return;
+        if (_gameName == null) { PerfHint.Text = "Önce oyunu aç, oyun çalışırken ölç."; return; }
+        if (before && _boost.Active) { PerfHint.Text = "'Önce' ölçümü için oyun modu kapalı olmalı. Oyun Modu sekmesinden GERİ AL'a bas."; return; }
+        if (!before && !_boost.Active) { PerfHint.Text = "'Sonra' ölçümü için önce oyun modunu aç (ŞİMDİ OPTİMİZE ET)."; return; }
+
+        _perfBusy = true;
+        PerfBeforeBtn.IsEnabled = false;
+        PerfAfterBtn.IsEnabled = false;
+        string name = _gameName;
+        try
+        {
+            PerfHint.Text = "PresentMon hazırlanıyor…";
+            if (!await Perf.EnsureToolAsync()) { PerfHint.Text = "PresentMon indirilemedi. İnternet bağlantısını kontrol et."; return; }
+
+            PerfHint.Text = "Ölçülüyor… 30 saniye oyunda kal ve normal oyna.";
+            var r = await Perf.CaptureAsync(name, 30);
+            if (r == null) { PerfHint.Text = "Veri alınamadı. Oyun ekranda ve açık olmalı."; return; }
+
+            if (before) _before = r; else _after = r;
+            ShowPerf();
+            PerfHint.Text = "Ölçüm bitti.";
+            Log($"{(before ? "Önce" : "Sonra")} ölçümü: {r}");
+        }
+        catch (Exception ex) { PerfHint.Text = "Ölçüm hatası: " + ex.Message; }
+        finally
+        {
+            _perfBusy = false;
+            PerfBeforeBtn.IsEnabled = true;
+            PerfAfterBtn.IsEnabled = true;
+        }
+    }
+
+    private void ShowPerf()
+    {
+        PerfBefore.Text = "Önce:  " + (_before?.ToString() ?? "—");
+        PerfAfter.Text = "Sonra: " + (_after?.ToString() ?? "—");
+        if (_before != null && _after != null && _before.AvgFps > 0 && _before.Low1Fps > 0)
+        {
+            double avg = (_after.AvgFps / _before.AvgFps - 1) * 100;
+            double low = (_after.Low1Fps / _before.Low1Fps - 1) * 100;
+            PerfDelta.Text = $"Fark: ortalama {avg:+0.#;-0.#}% · %1 low {low:+0.#;-0.#}%";
+            PerfDelta.Foreground = B(avg >= 0 ? "#3DDC84" : "#FF6B75");
+        }
+    }
+
     // ---------- Canlı izleme ----------
     private void Tick(object sender, EventArgs e)
     {
@@ -146,6 +244,8 @@ public partial class MainWindow : Window
         RamVal.Text = $"%{_ram:0}  ({used:0.0}/{total:0.0} GB)";
         if (_gpu >= 0) { SetBar(GpuBar, _gpu); GpuVal.Text = $"%{_gpu:0}"; }
         else GpuVal.Text = "—";
+
+        if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
         if (++_n % 2 == 0 && !_busy) CheckGame();
         UpdateBottleneck();
@@ -198,7 +298,15 @@ public partial class MainWindow : Window
         bool aggr = Aggressive.IsChecked == true;
         try
         {
-            var lines = await Task.Run(() => _boost.Apply(g, aggr, _games));
+            _sessionStart = DateTime.Now;
+            _sumCpu = 0; _sumRam = 0; _ticks = 0;
+
+            var lines = await Task.Run(() =>
+            {
+                var l = _tweaks.Apply();                       // güç planı, servisler, Game Bar, zamanlayıcı
+                l.AddRange(_boost.Apply(g, aggr, _games));      // öncelik, kapatma, RAM
+                return l;
+            });
             foreach (var l in lines) Log(l);
             BoostText.Text = "GERİ AL";
             StatusText.Text = gn != null ? $"OYUN MODU AKTİF · {gn}" : "OYUN MODU AKTİF";
@@ -213,8 +321,24 @@ public partial class MainWindow : Window
         bool reopen = RestoreChk.IsChecked == true;
         try
         {
-            var lines = await Task.Run(() => _boost.Revert(reopen));
+            // Rapor, ayarlar geri alınmadan önce hazırlanır
+            string report = null;
+            if (_ticks > 0)
+            {
+                var d = DateTime.Now - _sessionStart;
+                report = $"Oturum raporu: {(int)d.TotalMinutes} dk {d.Seconds} sn · ort. CPU %{_sumCpu / _ticks:0} · ort. RAM %{_sumRam / _ticks:0} · " +
+                         $"{_boost.LastKilled} uygulama kapatıldı, {_boost.LastLowered} düşük önceliğe alındı, ~{_boost.LastFreedMb} MB RAM serbest kaldı.";
+            }
+
+            var lines = await Task.Run(() =>
+            {
+                var l = _boost.Revert(reopen);
+                l.AddRange(_tweaks.Revert());
+                return l;
+            });
             foreach (var l in lines) Log(l);
+            if (report != null) Log(report);
+
             BoostText.Text = "ŞİMDİ OPTİMİZE ET";
             StatusText.Text = _armed ? "Oyun bekleniyor…" : "Otomatik mod kapalı";
         }

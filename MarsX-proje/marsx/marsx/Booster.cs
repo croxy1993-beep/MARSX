@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using System.IO;
-using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 
 namespace MarsX;
 
-// Oyun modu motoru: gereksizleri kapatır, oyunu öne çıkarır, çıkınca geri alır
+// Oyun modu motoru: gereksizleri kapatır, kalanları düşük öncelike alıp RAM'ini sıkıştırır
 public sealed class Booster
 {
-    // Asla dokunulmayacak süreçler (sistem, güvenlik, oyun başlatıcıları, sürücüler)
+    [DllImport("psapi.dll", SetLastError = true)]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+    // Asla dokunulmayacak süreçler (sistem, güvenlik, başlatıcılar, sürücüler, yayın/sesli sohbet)
     private static readonly HashSet<string> Safe = new(StringComparer.OrdinalIgnoreCase)
     {
         "system","idle","registry","smss","csrss","wininit","winlogon","services","lsass","svchost",
@@ -15,7 +18,9 @@ public sealed class Booster
         "securityhealthservice","securityhealthsystray","vgc","vgtray","steam","steamwebhelper",
         "steamservice","epicgameslauncher","battle.net","discord","nvcontainer","nvdisplay.container",
         "amdrssrcext","radeonsoftware","marsx","conhost","dllhost","wudfhost","spoolsv",
-        "riotclientservices","riotclientux","riotclientuxrender","riotclientcrashhandler"
+        "riotclientservices","riotclientux","riotclientuxrender","riotclientcrashhandler",
+        "obs64","obs32","streamlabs","streamlabsobs","medal","overwolf","spotify",
+        "teamspeak","ts3client_win64","mumble","presentmon"
     };
 
     // Normal modda kapatılacak bilinen gereksizler
@@ -28,7 +33,7 @@ public sealed class Booster
         "gamebarpresencewriter","cortana","teamviewer","zoom","whatsapp","itunes","ituneshelper"
     };
 
-    // Agresif modda bile dokunulmayacak yol parçaları (sürücü / çevre birimi yazılımları)
+    // Dokunulmayacak yol parçaları (sürücü / çevre birimi yazılımları)
     private static readonly string[] ProtectedPaths =
     {
         "\\nvidia", "\\amd", "\\riot", "\\windows defender", "\\vanguard", "\\logitech",
@@ -47,9 +52,13 @@ public sealed class Booster
     };
 
     private readonly List<string> _restore = new();
-    private string _oldScheme;
 
     public bool Active { get; private set; }
+
+    // Son oturumun özeti (rapor için)
+    public int LastKilled { get; private set; }
+    public int LastLowered { get; private set; }
+    public long LastFreedMb { get; private set; }
 
     // games.txt: satır başına bir süreç adı (.exe olmadan). Yoksa varsayılanla oluşturulur.
     public static HashSet<string> LoadGames()
@@ -90,6 +99,7 @@ public sealed class Booster
         var log = new List<string>();
         Active = true;
         _restore.Clear();
+        LastKilled = 0; LastLowered = 0; LastFreedMb = 0;
 
         try
         {
@@ -101,14 +111,11 @@ public sealed class Booster
         }
         catch { log.Add("Oyun önceliği ayarlanamadı."); }
 
-        _oldScheme = ReadScheme();
-        Run("powercfg", "/setactive SCHEME_MIN");
-        log.Add("Güç planı: Yüksek performans");
-
         int me = Environment.ProcessId;
         int session = Process.GetCurrentProcess().SessionId;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         long freed = 0;
+        int lowered = 0, trimmed = 0;
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var p in Process.GetProcesses())
@@ -121,22 +128,35 @@ public sealed class Booster
 
                 bool listed = Array.Exists(KillList, k => k.Equals(name, StringComparison.OrdinalIgnoreCase));
                 long ws = p.WorkingSet64;
+                bool mine = p.SessionId == session;
+
+                // Yol sadece kullanıcı oturumundaki ve anlamlı boyuttaki süreçler için okunur
                 string path = null;
-                try { path = p.MainModule?.FileName; } catch { }
-
-                if (!listed)
+                if (listed || (mine && ws >= 30L * 1024 * 1024))
                 {
-                    // Agresif mod: kullanıcı oturumundaki, 200 MB üstü, sistem dışı uygulamalar
-                    if (!aggressive || p.SessionId != session || ws < 200L * 1024 * 1024) continue;
-                    if (path == null || path.StartsWith(win, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (IsProtected(path)) continue;
+                    try { path = p.MainModule?.FileName; } catch { }
                 }
+                bool userApp = mine && path != null
+                               && !path.StartsWith(win, StringComparison.OrdinalIgnoreCase)
+                               && !IsProtected(path);
 
-                bool hasWindow = p.MainWindowHandle != IntPtr.Zero;
-                p.Kill();
-                freed += ws;
-                counts[name] = counts.TryGetValue(name, out int c) ? c + 1 : 1;
-                if (hasWindow && path != null && !_restore.Contains(path)) _restore.Add(path);
+                // Kapatılacak mı? Listedeki ya da (agresif modda) 200 MB üstü kullanıcı uygulaması
+                bool kill = listed || (aggressive && userApp && ws >= 200L * 1024 * 1024);
+
+                if (kill)
+                {
+                    bool hasWindow = p.MainWindowHandle != IntPtr.Zero;
+                    p.Kill();
+                    freed += ws;
+                    counts[name] = counts.TryGetValue(name, out int c) ? c + 1 : 1;
+                    if (hasWindow && path != null && !_restore.Contains(path)) _restore.Add(path);
+                }
+                else if (userApp)
+                {
+                    // Kapatmıyoruz: düşük öncelik + RAM'i sıkıştır
+                    try { p.PriorityClass = ProcessPriorityClass.BelowNormal; lowered++; } catch { }
+                    try { if (EmptyWorkingSet(p.Handle)) trimmed++; } catch { }
+                }
             }
             catch { }
             finally { p.Dispose(); }
@@ -146,6 +166,11 @@ public sealed class Booster
         log.Add(counts.Count == 0
             ? "Kapatılacak gereksiz uygulama bulunamadı."
             : $"~{freed / 1048576} MB RAM serbest bırakıldı.");
+        if (lowered > 0) log.Add($"{lowered} arka plan uygulaması düşük önceliğe alındı, RAM'leri sıkıştırıldı ({trimmed}).");
+
+        LastKilled = counts.Values.Sum();
+        LastLowered = lowered;
+        LastFreedMb = freed / 1048576;
         return log;
     }
 
@@ -155,11 +180,6 @@ public sealed class Booster
         if (!Active) return log;
         Active = false;
 
-        if (!string.IsNullOrEmpty(_oldScheme))
-        {
-            Run("powercfg", "/setactive " + _oldScheme);
-            log.Add("Güç planı eski haline döndü.");
-        }
         if (reopen)
         {
             foreach (var path in _restore)
@@ -182,30 +202,5 @@ public sealed class Booster
         string l = path.ToLowerInvariant();
         foreach (var f in ProtectedPaths) if (l.Contains(f)) return true;
         return false;
-    }
-
-    private static string ReadScheme()
-    {
-        string o = Run("powercfg", "/getactivescheme");
-        var m = Regex.Match(o, @"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
-        return m.Success ? m.Value : null;
-    }
-
-    private static string Run(string exe, string args)
-    {
-        try
-        {
-            var psi = new ProcessStartInfo(exe, args)
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
-            using var pr = Process.Start(psi);
-            string o = pr.StandardOutput.ReadToEnd();
-            pr.WaitForExit(3000);
-            return o;
-        }
-        catch { return ""; }
     }
 }

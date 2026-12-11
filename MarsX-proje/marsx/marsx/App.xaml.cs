@@ -21,6 +21,9 @@ public partial class App : Application
         _mutex = new Mutex(true, "MarsX_SingleInstance", out bool created);
         if (!created) { Shutdown(); return; }
 
+        // Önceki oturum çöktüyse sistem ayarlarını geri al
+        Tweaks.RecoverIfNeeded();
+
         // Animasyonlar 60 FPS'e kilitli
         try
         {
