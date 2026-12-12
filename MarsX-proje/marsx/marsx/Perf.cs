@@ -18,6 +18,7 @@ public static class Perf
     private const string Url =
         "https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/PresentMon-2.6.1-x64.exe";
     private static readonly string Tool = Path.Combine(Booster.DataDir, "tools", "PresentMon.exe");
+    public static string ToolPath => Tool;
 
     public static async Task<bool> EnsureToolAsync()
     {

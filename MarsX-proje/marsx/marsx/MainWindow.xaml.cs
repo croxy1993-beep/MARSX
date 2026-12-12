@@ -16,10 +16,14 @@ public partial class MainWindow : Window
     private readonly Tweaks _tweaks = new();
     private readonly Sensors _sensors = new();
     private readonly MemoryCleaner _cleaner = new();
+    private readonly GpuMonitor _gpuMon = new();
+    private readonly LiveFps _live = new();
+    private OverlayWindow _overlay;
+    private volatile GpuStats _gpuStats;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private HashSet<string> _games = Booster.LoadGames();
 
-    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy, _cleanBusy, _loadingUi;
+    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy, _cleanBusy, _loadingUi, _gpuReadBusy, _liveBusy, _activePurge = true;
     private int _n;
     private double _gpu = -1, _cpu, _ram;
     private string _gameName; // çalışan oyunun adı, yoksa null
@@ -71,6 +75,8 @@ public partial class MainWindow : Window
         // Çıkışta tüm sistem ayarları eski haline dönsün
         if (_boost.Active) _boost.Revert(RestoreChk.IsChecked == true);
         if (_tweaks.Active) _tweaks.Revert();
+        _live.Stop();
+        _overlay?.Close();
     }
 
     private void TitleBar_Down(object sender, MouseButtonEventArgs e)
@@ -96,6 +102,89 @@ public partial class MainWindow : Window
         TabSettings.Style = (Style)FindResource(i == 2 ? "RedBtn" : "GhostBtn");
     }
 
+    // ---------- GPU ayrıntısı ve overlay ----------
+    private void ShowGpuInfo()
+    {
+        var g = _gpuStats;
+        if (g == null || g.Temp < 0) return;
+        var parts = new List<string> { $"GPU {g.Temp:0}°C" };
+        if (g.Clock > 0) parts.Add(g.MaxClock > 0 ? $"{g.Clock:0}/{g.MaxClock:0} MHz" : $"{g.Clock:0} MHz");
+        if (g.Power > 0) parts.Add($"{g.Power:0} W");
+        if (g.Throttle.Length > 0) parts.Add("⚠ " + g.Throttle);
+        GpuInfo.Text = string.Join("  ·  ", parts);
+    }
+
+    private void OverlayChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        AppSettings.Current.OverlayEnabled = OverlayChk.IsChecked == true;
+        AppSettings.Current.Save();
+    }
+
+    private async void HandleOverlay()
+    {
+        bool want = AppSettings.Current.OverlayEnabled && _gameName != null;
+        if (!want)
+        {
+            if (_overlay != null && _overlay.IsVisible) _overlay.Hide();
+            if (_live.Running) _live.Stop();
+            return;
+        }
+
+        if (_overlay == null) _overlay = new OverlayWindow();
+        if (!_overlay.IsVisible) _overlay.Show();
+
+        if (!_live.Running && !_liveBusy)
+        {
+            _liveBusy = true;
+            string gname = _gameName;
+            try { if (gname != null && await Perf.EnsureToolAsync()) _live.Start(gname); }
+            finally { _liveBusy = false; }
+        }
+        var (fps, low) = _live.Snapshot();
+        _overlay.UpdateStats(fps, low, _cpu, _gpuStats);
+    }
+
+    // ---------- Oyun profilleri ----------
+    private void ProfGame_LostFocus(object sender, RoutedEventArgs e)
+    {
+        var pr = AppSettings.Current.GetProfile(ProfGame.Text.Trim());
+        if (pr == null) return;
+        ProfAggr.IsChecked = pr.Aggressive;
+        ProfDeep.IsChecked = pr.DeepTweaks;
+        ProfPurge.IsChecked = pr.PurgeStandby;
+    }
+
+    private void SaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        string name = ProfGame.Text.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase);
+        if (name.Length == 0) { SettingsHint.Text = "Önce oyunun süreç adını yaz (örn. VALORANT-Win64-Shipping)."; return; }
+
+        var st = AppSettings.Current;
+        string old = st.Profiles.Keys.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+        if (old != null) st.Profiles.Remove(old);
+        st.Profiles[name] = new GameProfile
+        {
+            Aggressive = ProfAggr.IsChecked == true,
+            DeepTweaks = ProfDeep.IsChecked == true,
+            PurgeStandby = ProfPurge.IsChecked == true
+        };
+        st.Save();
+        SettingsHint.Text = $"{name} için profil kaydedildi.";
+        Log($"Profil kaydedildi: {name}");
+    }
+
+    private void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        string name = ProfGame.Text.Trim().Replace(".exe", "", StringComparison.OrdinalIgnoreCase);
+        var st = AppSettings.Current;
+        string old = st.Profiles.Keys.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
+        if (old == null) { SettingsHint.Text = "Bu oyun için profil yok."; return; }
+        st.Profiles.Remove(old);
+        st.Save();
+        SettingsHint.Text = $"{old} profili silindi.";
+    }
+
     // ---------- Ayarlar ----------
     private void LoadSettingsUi()
     {
@@ -107,6 +196,7 @@ public partial class MainWindow : Window
         SetAutoArm.IsChecked = st.AutoArm;
         SetDeep.IsChecked = st.DeepTweaks;
         SetPurge.IsChecked = st.PurgeStandby;
+        OverlayChk.IsChecked = st.OverlayEnabled;
         try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
         KillBox.Text = st.ExtraKill;
         SafeBox.Text = st.ExtraSafe;
@@ -388,8 +478,21 @@ public partial class MainWindow : Window
 
         if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
+        // GPU ayrıntısı (nvidia-smi): pencere açıkken ya da oyun varken, arka planda
+        if (_n % 3 == 0 && !_gpuReadBusy && (WindowState != WindowState.Minimized || _gameName != null))
+        {
+            _gpuReadBusy = true;
+            _ = Task.Run(() =>
+            {
+                try { var g = _gpuMon.Read(); if (g != null) _gpuStats = g; }
+                finally { _gpuReadBusy = false; }
+            });
+        }
+        ShowGpuInfo();
+        HandleOverlay();
+
         // RAM temizleyici: oyun modu açıkken, boş bellek bittiğinde bekleme listesini boşaltır
-        if (_boost.Active && AppSettings.Current.PurgeStandby && _n % 5 == 0 && !_cleanBusy)
+        if (_boost.Active && _activePurge && _n % 5 == 0 && !_cleanBusy)
         {
             _cleanBusy = true;
             _ = Task.Run(() =>
@@ -414,7 +517,10 @@ public partial class MainWindow : Window
             BottleText.Text = "Oyun bekleniyor… Darboğaz analizi oyun çalışırken yapılır.";
             return;
         }
-        if (_cpu >= 90 && (_gpu < 0 || _gpu < 75))
+        var gs = _gpuStats;
+        if (gs != null && gs.Throttle == "Isı sınırı")
+            BottleText.Text = $"⚠ Ekran kartı ısıdan yavaşlıyor ({gs.Temp:0}°C). Kasa havalandırmasını ve fan eğrisini kontrol et.";
+        else if (_cpu >= 90 && (_gpu < 0 || _gpu < 75))
             BottleText.Text = $"⚠ İşlemci darboğazı: CPU %{_cpu:0} dolu, GPU boşta. FPS'i işlemci sınırlıyor.";
         else if (_gpu >= 95)
             BottleText.Text = "GPU sınırında çalışıyor. Bu normal; FPS artışı için grafik ayarlarını düşür.";
@@ -451,8 +557,11 @@ public partial class MainWindow : Window
     private async Task DoBoost(Process g, string gn)
     {
         _busy = true;
-        bool aggr = Aggressive.IsChecked == true;
-        bool deep = AppSettings.Current.DeepTweaks;
+        var prof = AppSettings.Current.GetProfile(gn);   // oyuna özel profil varsa o geçerli
+        bool aggr = prof != null ? prof.Aggressive : (Aggressive.IsChecked == true);
+        bool deep = prof != null ? prof.DeepTweaks : AppSettings.Current.DeepTweaks;
+        _activePurge = prof != null ? prof.PurgeStandby : AppSettings.Current.PurgeStandby;
+        if (prof != null) Log($"Profil uygulanıyor: {gn}");
         try
         {
             _sessionStart = DateTime.Now;

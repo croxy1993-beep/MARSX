@@ -4,6 +4,14 @@ using System.Text.Json;
 namespace MarsX;
 
 // Uygulama içi ayarlar: %AppData%\MarsX\settings.json
+// Oyuna özel ayar seti
+public sealed class GameProfile
+{
+    public bool Aggressive { get; set; } = false;
+    public bool DeepTweaks { get; set; } = true;
+    public bool PurgeStandby { get; set; } = true;
+}
+
 public sealed class AppSettings
 {
     public bool AutoArm { get; set; } = false;          // açılışta otomatik mod
@@ -12,6 +20,8 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; } = false; // Windows ile başlat (küçülmüş)
     public bool DeepTweaks { get; set; } = true;        // Windows Update, hata raporlama, şeffaflık, bildirimler
     public bool PurgeStandby { get; set; } = true;      // RAM temizleyici
+    public bool OverlayEnabled { get; set; } = false;   // oyun içi FPS overlay
+    public Dictionary<string, GameProfile> Profiles { get; set; } = new();
     public string ExtraKill { get; set; } = "";         // oyun sırasında kapatılacaklar (satır başına bir süreç adı)
     public string ExtraSafe { get; set; } = "";         // asla dokunulmayacaklar
 
@@ -38,6 +48,15 @@ public sealed class AppSettings
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }
+    }
+
+    // Oyuna özel profil (büyük/küçük harf duyarsız); yoksa null
+    public GameProfile GetProfile(string game)
+    {
+        if (string.IsNullOrEmpty(game) || Profiles == null) return null;
+        foreach (var kv in Profiles)
+            if (string.Equals(kv.Key, game, StringComparison.OrdinalIgnoreCase)) return kv.Value;
+        return null;
     }
 
     // Satır başına bir süreç adı -> küçük/büyük harf duyarsız küme

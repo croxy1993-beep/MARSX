@@ -1,0 +1,95 @@
+using System.Diagnostics;
+using System.Globalization;
+
+namespace MarsX;
+
+// PresentMon'u arka planda çalıştırıp canlı FPS ve %1 low hesaplar (overlay için)
+public sealed class LiveFps
+{
+    private Process _p;
+    private readonly List<double> _ft = new();
+    private readonly object _lock = new();
+    private int _col = -1;
+
+    public bool Running
+    {
+        get { try { return _p != null && !_p.HasExited; } catch { return false; } }
+    }
+
+    public bool Start(string processName)
+    {
+        Stop();
+        try
+        {
+            var psi = new ProcessStartInfo(Perf.ToolPath,
+                $"--process_name {processName}.exe --output_stdout --no_console_stats --stop_existing_session --session_name MarsXLive")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            _p = Process.Start(psi);
+            if (_p == null) return false;
+            _p.OutputDataReceived += OnLine;
+            _p.ErrorDataReceived += (s, e) => { };
+            _p.BeginOutputReadLine();
+            _p.BeginErrorReadLine();
+            return true;
+        }
+        catch { _p = null; return false; }
+    }
+
+    public void Stop()
+    {
+        try { if (_p != null && !_p.HasExited) _p.Kill(); } catch { }
+        try { _p?.Dispose(); } catch { }
+        _p = null;
+        lock (_lock) { _ft.Clear(); _col = -1; }
+    }
+
+    private void OnLine(object sender, DataReceivedEventArgs e)
+    {
+        string line = e.Data;
+        if (string.IsNullOrEmpty(line)) return;
+        var c = line.Split(',');
+
+        if (_col < 0) // başlık satırı: kare süresi sütununu bul
+        {
+            _col = Array.FindIndex(c, h =>
+                h.Equals("MsBetweenPresents", StringComparison.OrdinalIgnoreCase) ||
+                h.Equals("FrameTime", StringComparison.OrdinalIgnoreCase));
+            return;
+        }
+        if (c.Length <= _col) return;
+        if (double.TryParse(c[_col], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v < 1000)
+        {
+            lock (_lock)
+            {
+                _ft.Add(v);
+                if (_ft.Count > 6000) _ft.RemoveRange(0, 1000);
+            }
+        }
+    }
+
+    // FPS: son 1 sn, %1 low: son 10 sn
+    public (double fps, double low1) Snapshot()
+    {
+        lock (_lock)
+        {
+            if (_ft.Count < 10) return (0, 0);
+
+            double sum = 0; int n = 0;
+            for (int i = _ft.Count - 1; i >= 0 && sum < 1000; i--) { sum += _ft[i]; n++; }
+            double fps = sum > 0 ? n * 1000.0 / sum : 0;
+
+            double sum2 = 0;
+            var win = new List<double>();
+            for (int i = _ft.Count - 1; i >= 0 && sum2 < 10000; i--) { sum2 += _ft[i]; win.Add(_ft[i]); }
+            win.Sort();
+            int cut = (int)Math.Floor(win.Count * 0.99);
+            double worst = win.Skip(cut).DefaultIfEmpty(win[^1]).Average();
+            return (fps, worst > 0 ? 1000.0 / worst : 0);
+        }
+    }
+}

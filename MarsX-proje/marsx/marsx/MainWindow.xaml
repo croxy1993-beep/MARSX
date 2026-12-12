@@ -202,6 +202,9 @@
                                 <CheckBox x:Name="RestoreChk" Style="{StaticResource MarsCheck}"
                                           Content="Oyun bitince geri aç" IsChecked="True" Click="OptChanged"/>
                             </StackPanel>
+                            <CheckBox x:Name="OverlayChk" Style="{StaticResource MarsCheck}" Margin="0,12,0,0"
+                                      Content="Oyun içi overlay (FPS, %1 low, sıcaklık) · kenarlıksız pencere modunda görünür"
+                                      Click="OverlayChanged"/>
                         </StackPanel>
                     </Border>
 
@@ -237,6 +240,8 @@
                                 <TextBlock x:Name="GpuVal" Grid.Row="2" Grid.Column="2" Text="—" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             </Grid>
 
+                            <TextBlock x:Name="GpuInfo" Foreground="#8F7C81" FontSize="12" Margin="0,2,0,0"
+                                       Text="GPU ayrıntısı okunuyor…"/>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Path Data="{StaticResource IcPulse}" Style="{StaticResource Ico}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,10,0"/>
                                 <TextBlock x:Name="BottleText" Text="Oyun bekleniyor… Darboğaz analizi oyun çalışırken yapılır."
@@ -356,7 +361,21 @@
                                                  MouseDoubleClick="RunningList_DoubleClick"/>
 
                                         <TextBlock Text="ASLA DOKUNULMAYACAK UYGULAMALAR" Foreground="#B8A9AD" FontSize="12"/>
-                                        <TextBox x:Name="SafeBox" Style="{StaticResource MarsBox}" Height="70" Margin="0,6,0,0"/>
+                                        <TextBox x:Name="SafeBox" Style="{StaticResource MarsBox}" Height="70" Margin="0,6,0,14"/>
+
+                                        <TextBlock Text="OYUN PROFİLİ (oyuna özel ayar, süreç adı .exe olmadan)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="ProfGame" Style="{StaticResource MarsBox}" Height="32" AcceptsReturn="False"
+                                                 Margin="0,6,0,8" LostFocus="ProfGame_LostFocus"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="ProfAggr" Style="{StaticResource MarsCheck}" Content="Agresif mod" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ProfDeep" Style="{StaticResource MarsCheck}" Content="Gelişmiş temizlik" IsChecked="True" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ProfPurge" Style="{StaticResource MarsCheck}" Content="RAM temizleyici" IsChecked="True"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+                                            <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="PROFİLİ KAYDET" Margin="0,0,10,0" Click="SaveProfile_Click"/>
+                                            <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="PROFİLİ SİL" Click="DeleteProfile_Click"/>
+                                        </StackPanel>
+                                        <TextBlock Foreground="#6E5A5F" FontSize="11" Text="Profil yoksa genel ayarlar geçerli olur."/>
                                     </StackPanel>
                                 </ScrollViewer>
 
