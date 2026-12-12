@@ -10,6 +10,7 @@ public sealed class LiveFps
     private readonly List<double> _ft = new();
     private readonly object _lock = new();
     private int _col = -1;
+    private List<double> _rec;   // belirli bir süre boyunca kare sürelerini toplar
 
     public bool Running
     {
@@ -66,10 +67,20 @@ public sealed class LiveFps
         {
             lock (_lock)
             {
+                _rec?.Add(v);
                 _ft.Add(v);
                 if (_ft.Count > 6000) _ft.RemoveRange(0, 1000);
             }
         }
+    }
+
+    public void StartRecording() { lock (_lock) _rec = new List<double>(); }
+
+    public PerfResult StopRecording()
+    {
+        List<double> r;
+        lock (_lock) { r = _rec; _rec = null; }
+        return Perf.FromFrameTimes(r);
     }
 
     // FPS: son 1 sn, %1 low: son 10 sn

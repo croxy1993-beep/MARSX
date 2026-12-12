@@ -89,14 +89,20 @@ public static class Perf
                 if (double.TryParse(c[col], NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 && v < 1000)
                     ft.Add(v);
             }
-            if (ft.Count < 30) return null;
-
-            ft.Sort(); // küçükten büyüğe
-            double avg = ft.Average();
-            int cut = (int)Math.Floor(ft.Count * 0.99);
-            double worst = ft.Skip(cut).DefaultIfEmpty(ft[^1]).Average(); // en kötü %1'in ortalaması
-            return new PerfResult { AvgFps = 1000.0 / avg, Low1Fps = 1000.0 / worst, Frames = ft.Count };
+            return FromFrameTimes(ft);
         }
         catch { return null; }
+    }
+
+    // Kare sürelerinden (ms) ortalama FPS ve %1 low hesaplar
+    public static PerfResult FromFrameTimes(List<double> frameTimes)
+    {
+        if (frameTimes == null || frameTimes.Count < 30) return null;
+        var ft = new List<double>(frameTimes);
+        ft.Sort(); // küçükten büyüğe
+        double avg = ft.Average();
+        int cut = (int)Math.Floor(ft.Count * 0.99);
+        double worst = ft.Skip(cut).DefaultIfEmpty(ft[^1]).Average(); // en kötü %1'in ortalaması
+        return new PerfResult { AvgFps = 1000.0 / avg, Low1Fps = 1000.0 / worst, Frames = ft.Count };
     }
 }

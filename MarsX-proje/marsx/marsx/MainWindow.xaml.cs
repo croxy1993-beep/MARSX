@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -19,6 +20,10 @@ public partial class MainWindow : Window
     private readonly GpuMonitor _gpuMon = new();
     private readonly LiveFps _live = new();
     private OverlayWindow _overlay;
+    private readonly List<string> _logPlain = new();
+    private List<CfgTarget> _cfgTargets = new();
+    private string _customCfg;
+    private bool _compareRunning, _compareDone;
     private volatile GpuStats _gpuStats;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private HashSet<string> _games = Booster.LoadGames();
@@ -46,10 +51,98 @@ public partial class MainWindow : Window
 
     private static Brush B(string hex) => (Brush)new BrushConverter().ConvertFromString(hex);
 
-    private void Log(string msg)
+    // Kayıt: renkli satırlar (bilgi / başarılı / işlem / uyarı / hata / rapor)
+    private void Log(string msg, string level = null)
     {
-        LogList.Items.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {msg}");
-        while (LogList.Items.Count > 80) LogList.Items.RemoveAt(LogList.Items.Count - 1);
+        level ??= LevelOf(msg);
+        _logPlain.Add($"[{DateTime.Now:HH:mm:ss}] {msg}");
+        if (_logPlain.Count > 400) _logPlain.RemoveAt(0);
+
+        LogList.Items.Insert(0, MakeLogRow(msg, level));
+        while (LogList.Items.Count > 150) LogList.Items.RemoveAt(LogList.Items.Count - 1);
+        LogCount.Text = $"{LogList.Items.Count} kayıt";
+    }
+
+    private static string LevelOf(string m)
+    {
+        string l = m.ToLowerInvariant();
+        if (l.StartsWith("hata") || l.Contains("başarısız") || l.Contains("indirilemedi") || l.Contains("açılamadı") || l.Contains("kaydedilemedi")) return "error";
+        if (m.Contains("⚠") || l.Contains("ayarlanamadı") || l.Contains("atlandı")) return "warn";
+        if (l.StartsWith("oturum raporu") || (l.StartsWith("otomatik karşılaştırma:") && l.Contains("→"))) return "report";
+        if (l.StartsWith("kapatıldı") || l.StartsWith("servis") || l.StartsWith("güç planı") || l.StartsWith("oyun önceliği")
+            || l.Contains("düşük önceliğe") || l.StartsWith("zamanlayıcı") || l.StartsWith("game bar") || l.StartsWith("ram temizlendi")
+            || l.Contains("serbest bırakıldı") || l.StartsWith("yeniden açıldı") || l.StartsWith("profil uygulanıyor")) return "action";
+        if (l.Contains("hazır") || l.Contains("bitti") || l.Contains("kaydedildi") || l.Contains("güncel") || l.Contains("açıldı")
+            || l.Contains("kapandı") || l.Contains("geri yüklendi") || l.Contains("değiştirildi")) return "ok";
+        return "info";
+    }
+
+    private UIElement MakeLogRow(string msg, string level)
+    {
+        string accent = level switch
+        {
+            "error" => "#FF4D5A", "warn" => "#FFB84D", "ok" => "#3DDC84",
+            "action" => "#FF2D3A", "report" => "#6EA8FF", _ => "#5A4A4F"
+        };
+        string bg = level switch
+        {
+            "error" => "#22FF4D5A", "warn" => "#1FFFB84D", "report" => "#226EA8FF", _ => "#0DFFFFFF"
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(74) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var bar = new Border { Background = B(accent), CornerRadius = new CornerRadius(2) };
+        var time = new TextBlock
+        {
+            Text = DateTime.Now.ToString("HH:mm:ss"),
+            Foreground = B("#6E5A5F"),
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 11.5,
+            Margin = new Thickness(10, 1, 0, 0),
+            VerticalAlignment = VerticalAlignment.Top
+        };
+        var text = new TextBlock
+        {
+            Text = msg,
+            Foreground = B(level == "info" ? "#B8A9AD" : "#EDE6E8"),
+            FontSize = 13,
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = level == "report" ? FontWeights.SemiBold : FontWeights.Normal
+        };
+        Grid.SetColumn(time, 1);
+        Grid.SetColumn(text, 2);
+        grid.Children.Add(bar);
+        grid.Children.Add(time);
+        grid.Children.Add(text);
+
+        return new Border
+        {
+            Background = B(bg),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(0, 6, 8, 6),
+            Margin = new Thickness(0, 0, 0, 4),
+            Child = grid
+        };
+    }
+
+    private void LogClear_Click(object sender, RoutedEventArgs e)
+    {
+        LogList.Items.Clear();
+        _logPlain.Clear();
+        LogCount.Text = "0 kayıt";
+    }
+
+    private void LogCopy_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(string.Join("\r\n", _logPlain));
+            Log("Kayıt panoya kopyalandı.", "ok");
+        }
+        catch { Log("Pano kullanılamadı.", "warn"); }
     }
 
     // Çubuklar yumuşakça dolsun
@@ -91,15 +184,18 @@ public partial class MainWindow : Window
     private void TabMain_Click(object sender, RoutedEventArgs e) => ShowTab(0);
     private void TabTools_Click(object sender, RoutedEventArgs e) => ShowTab(1);
     private void TabSettings_Click(object sender, RoutedEventArgs e) => ShowTab(2);
+    private void TabCfg_Click(object sender, RoutedEventArgs e) { ShowTab(3); if (CfgGames.Items.Count == 0) RefreshCfgList(); }
 
     private void ShowTab(int i)
     {
         PageMain.Visibility = i == 0 ? Visibility.Visible : Visibility.Collapsed;
         PageTools.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
+        PageCfg.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
         TabMain.Style = (Style)FindResource(i == 0 ? "RedBtn" : "GhostBtn");
         TabTools.Style = (Style)FindResource(i == 1 ? "RedBtn" : "GhostBtn");
         TabSettings.Style = (Style)FindResource(i == 2 ? "RedBtn" : "GhostBtn");
+        TabCfg.Style = (Style)FindResource(i == 3 ? "RedBtn" : "GhostBtn");
     }
 
     // ---------- GPU ayrıntısı ve overlay ----------
@@ -123,16 +219,24 @@ public partial class MainWindow : Window
 
     private async void HandleOverlay()
     {
-        bool want = AppSettings.Current.OverlayEnabled && _gameName != null;
-        if (!want)
+        bool overlay = AppSettings.Current.OverlayEnabled && _gameName != null;
+        bool needLive = (overlay || _compareRunning) && _gameName != null;
+
+        if (!overlay)
         {
             if (_overlay != null && _overlay.IsVisible) _overlay.Hide();
+        }
+        else
+        {
+            if (_overlay == null) _overlay = new OverlayWindow();
+            if (!_overlay.IsVisible) _overlay.Show();
+        }
+
+        if (!needLive)
+        {
             if (_live.Running) _live.Stop();
             return;
         }
-
-        if (_overlay == null) _overlay = new OverlayWindow();
-        if (!_overlay.IsVisible) _overlay.Show();
 
         if (!_live.Running && !_liveBusy)
         {
@@ -141,8 +245,185 @@ public partial class MainWindow : Window
             try { if (gname != null && await Perf.EnsureToolAsync()) _live.Start(gname); }
             finally { _liveBusy = false; }
         }
-        var (fps, low) = _live.Snapshot();
-        _overlay.UpdateStats(fps, low, _cpu, _gpuStats);
+
+        if (overlay)
+        {
+            var (fps, low) = _live.Snapshot();
+            _overlay.UpdateStats(fps, low, _cpu, _gpuStats);
+        }
+    }
+
+    // ---------- Otomatik önce/sonra karşılaştırması ----------
+    private static bool IsAlive(string name)
+    {
+        try
+        {
+            var ps = Process.GetProcessesByName(name);
+            bool alive = ps.Length > 0;
+            foreach (var p in ps) p.Dispose();
+            return alive;
+        }
+        catch { return false; }
+    }
+
+    // Oyun kareleri üretmeye başlayana kadar bekler (en fazla 60 sn)
+    private async Task<bool> WaitForFrames(string name)
+    {
+        for (int i = 0; i < 60; i++)
+        {
+            if (!IsAlive(name)) return false;
+            var (fps, _) = _live.Snapshot();
+            if (fps > 20) return true;
+            await Task.Delay(1000);
+        }
+        return false;
+    }
+
+    // Oyun açık kaldığı sürece bekler; oyun kapanırsa false döner
+    private async Task<bool> Hold(string name, int seconds)
+    {
+        for (int i = 0; i < seconds; i++)
+        {
+            if (!IsAlive(name)) return false;
+            await Task.Delay(1000);
+        }
+        return true;
+    }
+
+    // 1) oyun modu kapalıyken ~40 sn ölç, 2) oyun modunu aç, 3) 15 sn bekle, 4) ~40 sn tekrar ölç
+    private async Task RunAutoCompare(Process g, string gn)
+    {
+        _compareRunning = true;
+        PerfResult before = null, after = null;
+        try
+        {
+            Log("Otomatik karşılaştırma: oyun modu KAPALIyken ~40 sn ölçülüyor. Oyunda normal oyna.", "info");
+            if (!await Perf.EnsureToolAsync())
+            {
+                Log("PresentMon indirilemedi, karşılaştırma atlandı.", "warn");
+                await DoBoost(g, gn);
+                return;
+            }
+            if (!_live.Running) _live.Start(gn);
+
+            if (await WaitForFrames(gn))
+            {
+                _live.StartRecording();
+                if (await Hold(gn, 40)) before = _live.StopRecording(); else _live.StopRecording();
+            }
+            if (!IsAlive(gn)) return; // oyun kapandı
+
+            await DoBoost(g, gn);
+
+            if (before != null && IsAlive(gn))
+            {
+                Log("Oyun modu açıldı. Ayarların oturması için 15 sn bekleniyor…", "info");
+                if (await Hold(gn, 15))
+                {
+                    _live.StartRecording();
+                    if (await Hold(gn, 40)) after = _live.StopRecording(); else _live.StopRecording();
+                }
+            }
+        }
+        catch (Exception ex) { Log("Hata: karşılaştırma · " + ex.Message, "error"); }
+        finally
+        {
+            _compareRunning = false;
+            _compareDone = true;
+        }
+
+        if (before != null && after != null)
+        {
+            _before = before; _after = after;
+            ShowPerf();
+            double avg = (after.AvgFps / before.AvgFps - 1) * 100;
+            double low = (after.Low1Fps / before.Low1Fps - 1) * 100;
+            Log($"Otomatik karşılaştırma: önce {before.AvgFps:0} FPS (%1 low {before.Low1Fps:0}) → sonra {after.AvgFps:0} FPS (%1 low {after.Low1Fps:0}) · fark ort. {avg:+0.#;-0.#}% · %1 low {low:+0.#;-0.#}%", "report");
+            Log("Not: iki ölçüm aynı anda aynı aktivitede değilse sonuç yalnızca fikir verir. Kesin sonuç için ÖLÇÜM sekmesinde aynı yerde ölç.", "info");
+        }
+        else if (IsAlive(gn))
+        {
+            Log("Otomatik karşılaştırma tamamlanamadı (yeterli kare toplanamadı).", "warn");
+        }
+    }
+
+    // ---------- Oyun ayar optimizasyonu ----------
+    private void RefreshCfgList()
+    {
+        _cfgTargets = GameConfig.Targets(_customCfg);
+        CfgGames.Items.Clear();
+        for (int i = 0; i < _cfgTargets.Count; i++)
+        {
+            int n = GameConfig.FindFiles(_cfgTargets[i]).Count;
+            CfgGames.Items.Add(new ListBoxItem
+            {
+                Content = $"{_cfgTargets[i].Game}  ·  {(n > 0 ? n + " dosya bulundu" : "bulunamadı")}",
+                Tag = i
+            });
+        }
+        CfgHint.Text = "Bir oyun seç, önce ÖNİZLE'ye bas. Oyun kapalıyken UYGULA, yedek otomatik alınır.";
+    }
+
+    private CfgTarget SelectedCfg()
+    {
+        if (CfgGames.SelectedItem is ListBoxItem it && it.Tag is int i && i >= 0 && i < _cfgTargets.Count) return _cfgTargets[i];
+        CfgHint.Text = "Önce listeden bir oyun seç.";
+        return null;
+    }
+
+    private void CfgScan_Click(object sender, RoutedEventArgs e) => RefreshCfgList();
+
+    private void CfgPick_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Ayar dosyası (*.ini)|*.ini|Tümü (*.*)|*.*" };
+        if (dlg.ShowDialog() == true) { _customCfg = dlg.FileName; RefreshCfgList(); }
+    }
+
+    private void CfgPreview_Click(object sender, RoutedEventArgs e)
+    {
+        var t = SelectedCfg();
+        if (t == null) return;
+        bool max = CfgMax.IsChecked == true;
+        var sb = new StringBuilder();
+        var files = GameConfig.FindFiles(t);
+        if (files.Count == 0) sb.AppendLine("Bu oyun için ayar dosyası bulunamadı.");
+        foreach (var f in files)
+        {
+            sb.AppendLine("Dosya: " + f);
+            try
+            {
+                var (changes, same, missing) = GameConfig.Plan(f, t, max);
+                foreach (var c in changes) sb.AppendLine($"  değişecek  {c.Key}:  {c.Old}  →  {c.New}");
+                foreach (var x in same) sb.AppendLine($"  zaten uygun  {x}");
+                if (missing.Count > 0) sb.AppendLine("  dosyada yok (dokunulmaz): " + string.Join(", ", missing));
+                if (changes.Count == 0) sb.AppendLine("  → değiştirilecek bir şey yok.");
+            }
+            catch (Exception ex) { sb.AppendLine("  okunamadı: " + ex.Message); }
+            sb.AppendLine();
+        }
+        CfgPreview.Text = sb.ToString();
+    }
+
+    private async void CfgApply_Click(object sender, RoutedEventArgs e)
+    {
+        var t = SelectedCfg();
+        if (t == null) return;
+        bool max = CfgMax.IsChecked == true;
+        if (MessageBox.Show($"{t.Game} ayarları {(max ? "MAKSİMUM FPS" : "DENGELİ")} profile göre değiştirilecek.\nÖnce yedek alınır, GERİ AL ile eski haline dönebilirsin.\n\nOyun kapalı olmalı. Devam edilsin mi?",
+                "MARSX · Oyun ayarı", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        var lines = await Task.Run(() => GameConfig.Apply(t, max));
+        foreach (var l in lines) Log(l);
+        CfgPreview_Click(sender, e);
+    }
+
+    private async void CfgRestore_Click(object sender, RoutedEventArgs e)
+    {
+        var t = SelectedCfg();
+        if (t == null) return;
+        var lines = await Task.Run(() => GameConfig.Restore(t));
+        foreach (var l in lines) Log(l);
+        CfgPreview_Click(sender, e);
     }
 
     // ---------- Oyun profilleri ----------
@@ -197,6 +478,7 @@ public partial class MainWindow : Window
         SetDeep.IsChecked = st.DeepTweaks;
         SetPurge.IsChecked = st.PurgeStandby;
         OverlayChk.IsChecked = st.OverlayEnabled;
+        SetCompare.IsChecked = st.AutoCompare;
         try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
         KillBox.Text = st.ExtraKill;
         SafeBox.Text = st.ExtraSafe;
@@ -222,6 +504,7 @@ public partial class MainWindow : Window
         st.AutoArm = SetAutoArm.IsChecked == true;
         st.DeepTweaks = SetDeep.IsChecked == true;
         st.PurgeStandby = SetPurge.IsChecked == true;
+        st.AutoCompare = SetCompare.IsChecked == true;
         st.Save();
         if (startupChanged)
         {
@@ -533,7 +816,7 @@ public partial class MainWindow : Window
     // ---------- Oyun modu ----------
     private async void CheckGame()
     {
-        if (_busy) return;
+        if (_busy || _compareRunning) return;
         Process g = null;
         try { g = await Task.Run(() => Booster.FindGame(_games)); } catch { }
 
@@ -541,14 +824,18 @@ public partial class MainWindow : Window
         try { gn = g?.ProcessName; } catch { }
         _gameName = gn;
         bool running = gn != null;
-        if (!running) _userReverted = false;
+        if (!running) { _userReverted = false; _compareDone = false; }
 
         if (running) StatusText.Text = _boost.Active ? $"OYUN MODU AKTİF · {gn}" : $"Oyun algılandı: {gn}";
         else if (!_boost.Active) StatusText.Text = _armed ? "Oyun bekleniyor…" : "Otomatik mod kapalı";
 
         try
         {
-            if (_armed && running && !_boost.Active && !_userReverted) await DoBoost(g, gn);
+            if (_armed && running && !_boost.Active && !_userReverted)
+            {
+                if (AppSettings.Current.AutoCompare && !_compareDone) await RunAutoCompare(g, gn);
+                else await DoBoost(g, gn);
+            }
             else if (!running && _boost.Active && !_manual) await DoRevert();
         }
         finally { g?.Dispose(); }
