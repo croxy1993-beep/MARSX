@@ -17,19 +17,35 @@ public class Gauge : FrameworkElement
         set => SetValue(ValueProperty, value);
     }
 
-    private static readonly Pen TrackPen;
-    private static readonly Pen ValuePen;
+    private double _thickness = 11;
+    public double Thickness
+    {
+        get => _thickness;
+        set { _thickness = value; InvalidateVisual(); }
+    }
+
+    private bool _glow = true;
+    public bool Glow
+    {
+        get => _glow;
+        set
+        {
+            _glow = value;
+            Effect = value
+                ? new DropShadowEffect { Color = Color.FromRgb(255, 30, 50), BlurRadius = 16, ShadowDepth = 0, Opacity = 0.6 }
+                : null;
+        }
+    }
+
+    private static readonly Brush TrackBrush;
+    private static readonly Brush ValueBrush;
 
     static Gauge()
     {
         var track = new SolidColorBrush(Color.FromArgb(70, 255, 45, 58)); track.Freeze();
-        TrackPen = new Pen(track, 11) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        TrackPen.Freeze();
-
-        var grad = new LinearGradientBrush(Color.FromRgb(255, 90, 100), Color.FromRgb(200, 16, 46), 45);
-        grad.Freeze();
-        ValuePen = new Pen(grad, 11) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        ValuePen.Freeze();
+        TrackBrush = track;
+        var grad = new LinearGradientBrush(Color.FromRgb(255, 90, 100), Color.FromRgb(200, 16, 46), 45); grad.Freeze();
+        ValueBrush = grad;
     }
 
     public Gauge()
@@ -41,13 +57,16 @@ public class Gauge : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
-        double r = Math.Min(w, h) / 2 - 12;
+        double r = Math.Min(w, h) / 2 - _thickness - 1;
         if (r <= 0) return;
         var c = new Point(w / 2, h / 2);
 
-        dc.DrawGeometry(null, TrackPen, Arc(c, r, 270));
+        var trackPen = new Pen(TrackBrush, _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        var valuePen = new Pen(ValueBrush, _thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+
+        dc.DrawGeometry(null, trackPen, Arc(c, r, 270));
         double sweep = 270 * Math.Max(0, Math.Min(100, Value)) / 100.0;
-        if (sweep > 0.5) dc.DrawGeometry(null, ValuePen, Arc(c, r, sweep));
+        if (sweep > 0.5) dc.DrawGeometry(null, valuePen, Arc(c, r, sweep));
     }
 
     // 135° (sol alt) başlangıçlı, saat yönünde yay

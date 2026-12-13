@@ -25,7 +25,7 @@
   <ItemGroup>
     <Resource Include="logo.png" />
     <Resource Include="bgmain.jpg" />
-    <Resource Include="intro*.jpg" />
+    <Resource Include="intro.mp4" />
   </ItemGroup>
 
   <ItemGroup>

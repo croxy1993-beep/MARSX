@@ -47,6 +47,10 @@ public sealed class Tweaks
     private static readonly string[] DeepServices = { "wuauserv", "DoSvc", "WerSvc", "MapsBroker" };
 
     // (HKCU anahtarı, değer adı, oyun sırasındaki değer)
+    // Extreme mod: oyun sırasında gerekmeyen ek servisler
+    private static readonly string[] ExtremeServices =
+        { "Spooler", "Fax", "RetailDemo", "XblAuthManager", "XblGameSave", "XboxNetApiSvc", "lfsvc", "TrkWks", "PhoneSvc" };
+
     private static readonly (string key, string name, int value)[] BaseReg =
     {
         (@"System\GameConfigStore", "GameDVR_Enabled", 0),
@@ -67,7 +71,7 @@ public sealed class Tweaks
     private readonly List<string> _state = new();
     public bool Active { get; private set; }
 
-    public List<string> Apply(bool deep)
+    public List<string> Apply(bool deep, bool extreme)
     {
         var log = new List<string>();
         if (Active) return log;
@@ -83,6 +87,15 @@ public sealed class Tweaks
             _state.Add("dup|" + dup);
             Sys.Run("powercfg", "/setactive " + dup);
             log.Add("Güç planı: Ultimate Performance");
+            if (extreme)
+            {
+                // Çekirdek parkı kapalı, minimum işlemci hızı %100, agresif boost (geçici planda; geri alınınca plan silinir)
+                Sys.Run("powercfg", $"/setacvalueindex {dup} SUB_PROCESSOR CPMINCORES 100");
+                Sys.Run("powercfg", $"/setacvalueindex {dup} SUB_PROCESSOR PROCTHROTTLEMIN 100");
+                Sys.Run("powercfg", $"/setacvalueindex {dup} SUB_PROCESSOR PERFBOOSTMODE 2");
+                Sys.Run("powercfg", "/setactive " + dup);
+                log.Add("Extreme: işlemci çekirdek parkı kapalı, minimum işlemci hızı %100, agresif boost.");
+            }
         }
         else
         {
@@ -91,7 +104,10 @@ public sealed class Tweaks
         }
 
         // 2) Servisler
-        foreach (var svc in deep ? BaseServices.Concat(DeepServices) : BaseServices)
+        var svcList = new List<string>(BaseServices);
+        if (deep || extreme) svcList.AddRange(DeepServices);
+        if (extreme) svcList.AddRange(ExtremeServices);
+        foreach (var svc in svcList.Distinct())
         {
             try
             {
@@ -104,7 +120,7 @@ public sealed class Tweaks
         }
 
         // 3) Game Bar kaydı kapalı, Oyun Modu açık
-        foreach (var t in deep ? BaseReg.Concat(DeepReg) : BaseReg)
+        foreach (var t in (deep || extreme) ? BaseReg.Concat(DeepReg) : BaseReg)
         {
             try
             {

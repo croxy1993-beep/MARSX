@@ -10,7 +10,9 @@ public sealed class LiveFps
     private readonly List<double> _ft = new();
     private readonly object _lock = new();
     private int _col = -1;
-    private List<double> _rec;   // belirli bir süre boyunca kare sürelerini toplar
+    private List<double> _rec;
+    private double _ema;                        // kare süresinin yavaş ortalaması
+    private readonly List<DateTime> _spikes = new();   // belirli bir süre boyunca kare sürelerini toplar
 
     public bool Running
     {
@@ -46,7 +48,7 @@ public sealed class LiveFps
         try { if (_p != null && !_p.HasExited) _p.Kill(); } catch { }
         try { _p?.Dispose(); } catch { }
         _p = null;
-        lock (_lock) { _ft.Clear(); _col = -1; }
+        lock (_lock) { _ft.Clear(); _col = -1; _ema = 0; _spikes.Clear(); }
     }
 
     private void OnLine(object sender, DataReceivedEventArgs e)
@@ -68,9 +70,22 @@ public sealed class LiveFps
             lock (_lock)
             {
                 _rec?.Add(v);
+                // Takılma: kare süresi ortalamanın 3 katından uzun ve 25 ms'den büyük
+                if (_ema > 0 && v > 3 * _ema && v > 25 && _spikes.Count < 500) _spikes.Add(DateTime.UtcNow);
+                _ema = _ema == 0 ? v : _ema * 0.98 + v * 0.02;
                 _ft.Add(v);
                 if (_ft.Count > 6000) _ft.RemoveRange(0, 1000);
             }
+        }
+    }
+
+    public List<DateTime> DrainSpikes()
+    {
+        lock (_lock)
+        {
+            var r = new List<DateTime>(_spikes);
+            _spikes.Clear();
+            return r;
         }
     }
 

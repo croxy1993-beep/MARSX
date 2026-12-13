@@ -21,6 +21,8 @@ public sealed class AppSettings
     public bool DeepTweaks { get; set; } = true;        // Windows Update, hata raporlama, şeffaflık, bildirimler
     public bool PurgeStandby { get; set; } = true;      // RAM temizleyici
     public bool OverlayEnabled { get; set; } = false;   // oyun içi FPS overlay
+    public bool ExtremeMode { get; set; } = false;      // sistem sınırlarını zorla
+    public bool StutterAnalysis { get; set; } = true;   // "neden takıldı?" analizi
     public bool AutoCompare { get; set; } = false;      // oyun açılınca otomatik önce/sonra ölçümü
     public Dictionary<string, GameProfile> Profiles { get; set; } = new();
     public string ExtraKill { get; set; } = "";         // oyun sırasında kapatılacaklar (satır başına bir süreç adı)

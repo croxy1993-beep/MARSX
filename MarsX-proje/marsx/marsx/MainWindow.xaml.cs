@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
@@ -20,6 +22,21 @@ public partial class MainWindow : Window
     private readonly GpuMonitor _gpuMon = new();
     private readonly LiveFps _live = new();
     private OverlayWindow _overlay;
+
+    // Takılma analizi
+    private readonly List<(DateTime t, double cpu, double ram, double gpu, double disk, string thr)> _ctx = new();
+    private readonly Dictionary<string, int> _stutter = new();
+    private int _stutterTotal;
+    private string _prevGame;
+    private double _disk;
+    private bool _stutterSeen;
+
+    // Bildirim ve genel kısayol (Ctrl+Alt+M)
+    private DispatcherTimer _toastTimer;
+    private bool _hotkeyOk;
+    private const int HotkeyId = 0x4D58;
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     private readonly List<string> _logPlain = new();
     private List<CfgTarget> _cfgTargets = new();
     private string _customCfg;
@@ -145,17 +162,61 @@ public partial class MainWindow : Window
         catch { Log("Pano kullanılamadı.", "warn"); }
     }
 
+    // Halka göstergeler yumuşakça dolsun
+    private static void SetRing(Gauge ring, double v) =>
+        ring.BeginAnimation(Gauge.ValueProperty, new DoubleAnimation(Math.Max(0, Math.Min(100, v)), TimeSpan.FromMilliseconds(500)));
+
     // Çubuklar yumuşakça dolsun
     private static void SetBar(RangeBase bar, double v) =>
         bar.BeginAnimation(RangeBase.ValueProperty, new DoubleAnimation(v, TimeSpan.FromMilliseconds(500)));
 
     // ---------- Pencere ----------
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        try
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(h)?.AddHook(WndProc);
+            _hotkeyOk = RegisterHotKey(h, HotkeyId, 0x0003, 0x4D); // Ctrl+Alt+M
+        }
+        catch { }
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x0312 && wParam.ToInt32() == HotkeyId)
+        {
+            handled = true;
+            Toast("Ctrl+Alt+M · oyun modu değiştiriliyor…", "ok");
+            BoostBtn_Click(this, new RoutedEventArgs());
+        }
+        return IntPtr.Zero;
+    }
+
+    // Köşede kısa süre görünen bildirim kartı
+    private void Toast(string msg, string level = "ok")
+    {
+        ToastText.Text = msg;
+        ToastBox.BorderBrush = B(level == "error" ? "#FF4D5A" : level == "warn" ? "#FFB84D" : "#3DDC84");
+        ToastBox.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
+        _toastTimer?.Stop();
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _toastTimer.Tick += (s, a) =>
+        {
+            _toastTimer.Stop();
+            ToastBox.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(300)));
+        };
+        _toastTimer.Start();
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         VersionText.Text = "v" + Updater.Current.ToString(3);
         LoadSettingsUi();
         _timer.Start();
         Log("MARSX hazır.");
+        if (_hotkeyOk) Log("Kısayol: Ctrl+Alt+M oyun modunu açar/kapatır.", "info");
         if (AppSettings.Current.AutoArm) SetArmed(true);
 
         await RunScan();     // her açılışta tarama
@@ -170,6 +231,7 @@ public partial class MainWindow : Window
         if (_tweaks.Active) _tweaks.Revert();
         _live.Stop();
         _overlay?.Close();
+        try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId); } catch { }
     }
 
     private void TitleBar_Down(object sender, MouseButtonEventArgs e)
@@ -185,6 +247,7 @@ public partial class MainWindow : Window
     private void TabTools_Click(object sender, RoutedEventArgs e) => ShowTab(1);
     private void TabSettings_Click(object sender, RoutedEventArgs e) => ShowTab(2);
     private void TabCfg_Click(object sender, RoutedEventArgs e) { ShowTab(3); if (CfgGames.Items.Count == 0) RefreshCfgList(); }
+    private void TabDeep_Click(object sender, RoutedEventArgs e) => ShowTab(4);
 
     private void ShowTab(int i)
     {
@@ -192,10 +255,22 @@ public partial class MainWindow : Window
         PageTools.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
         PageCfg.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
-        TabMain.Style = (Style)FindResource(i == 0 ? "RedBtn" : "GhostBtn");
-        TabTools.Style = (Style)FindResource(i == 1 ? "RedBtn" : "GhostBtn");
-        TabSettings.Style = (Style)FindResource(i == 2 ? "RedBtn" : "GhostBtn");
-        TabCfg.Style = (Style)FindResource(i == 3 ? "RedBtn" : "GhostBtn");
+        PageDeep.Visibility = i == 4 ? Visibility.Visible : Visibility.Collapsed;
+        TabMain.Style = (Style)FindResource(i == 0 ? "NavBtnOn" : "NavBtn");
+        TabTools.Style = (Style)FindResource(i == 1 ? "NavBtnOn" : "NavBtn");
+        TabSettings.Style = (Style)FindResource(i == 2 ? "NavBtnOn" : "NavBtn");
+        TabCfg.Style = (Style)FindResource(i == 3 ? "NavBtnOn" : "NavBtn");
+        TabDeep.Style = (Style)FindResource(i == 4 ? "NavBtnOn" : "NavBtn");
+
+        // Sayfa geçişi: yumuşak solma + sağdan kayma
+        FrameworkElement page = i == 0 ? PageMain : i == 1 ? PageTools : i == 2 ? PageSettings : i == 3 ? PageCfg : PageDeep;
+        var shift = new TranslateTransform(18, 0);
+        page.RenderTransform = shift;
+        page.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
+        shift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
     }
 
     // ---------- GPU ayrıntısı ve overlay ----------
@@ -220,7 +295,7 @@ public partial class MainWindow : Window
     private async void HandleOverlay()
     {
         bool overlay = AppSettings.Current.OverlayEnabled && _gameName != null;
-        bool needLive = (overlay || _compareRunning) && _gameName != null;
+        bool needLive = (overlay || _compareRunning || AppSettings.Current.StutterAnalysis) && _gameName != null;
 
         if (!overlay)
         {
@@ -347,6 +422,123 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- "Neden takıldı?" analizi ----------
+    private static string Classify(double cpu, double ram, double gpu, double disk, string thr)
+    {
+        if (thr == "Isı sınırı") return "ekran kartı ısı yavaşlaması";
+        if (ram >= 92) return "RAM dolu";
+        if (disk >= 85) return "disk meşgul/yavaş";
+        if (cpu >= 95) return "CPU %100";
+        if (gpu >= 98) return "GPU sınırı";
+        return "belirsiz (oyun içi yükleme, shader ya da ağ olabilir)";
+    }
+
+    private void TrackStutter()
+    {
+        if (!_live.Running) return;
+        _stutterSeen = true;
+        _ctx.Add((DateTime.UtcNow, _cpu, _ram, _gpu, _disk, _gpuStats?.Throttle ?? ""));
+        if (_ctx.Count > 40) _ctx.RemoveAt(0);
+
+        foreach (var spike in _live.DrainSpikes())
+        {
+            string why = "belirsiz (oyun içi yükleme, shader ya da ağ olabilir)";
+            double best = 3.0; // en yakın örnek en fazla 3 sn uzakta olmalı
+            foreach (var c in _ctx)
+            {
+                double d = Math.Abs((c.t - spike).TotalSeconds);
+                if (d <= best) { best = d; why = Classify(c.cpu, c.ram, c.gpu, c.disk, c.thr); }
+            }
+            _stutter[why] = _stutter.TryGetValue(why, out int n) ? n + 1 : 1;
+            _stutterTotal++;
+        }
+
+        if (_stutterTotal == 0) StutterText.Text = "Takılma analizi: henüz takılma yok.";
+        else
+        {
+            var top = _stutter.OrderByDescending(kv => kv.Value).First();
+            StutterText.Text = $"Takılma analizi: {_stutterTotal} takılma · en sık sebep: {top.Key} ({top.Value})";
+        }
+    }
+
+    private void StutterReport()
+    {
+        if (_stutterSeen)
+        {
+            if (_stutterTotal > 0)
+                Log($"Takılma raporu ({_prevGame}): {_stutterTotal} takılma. " +
+                    string.Join(" · ", _stutter.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key}: {kv.Value}")), "report");
+            else
+                Log($"Takılma raporu ({_prevGame}): belirgin takılma görülmedi.", "ok");
+        }
+        _stutter.Clear(); _ctx.Clear();
+        _stutterTotal = 0; _stutterSeen = false;
+        FpsSpark.Clear();
+        StutterText.Text = "Takılma analizi: oyun açılınca burada görünür.";
+    }
+
+    // ---------- Derin tarama ----------
+    private async void DeepScan_Click(object sender, RoutedEventArgs e) => await RunDeepScan();
+
+    private async Task RunDeepScan()
+    {
+        DeepHint.Text = "Taranıyor… (servisler ve görevler sorgulanıyor, birkaç saniye sürebilir)";
+        DeepList.Items.Clear();
+        List<DeepItem> items;
+        try { items = await Task.Run(() => DeepScan.Scan()); }
+        catch (Exception ex) { DeepHint.Text = "Tarama hatası: " + ex.Message; return; }
+
+        string group = null;
+        foreach (var it in items)
+        {
+            if (it.Group != group)
+            {
+                group = it.Group;
+                DeepList.Items.Add(new TextBlock
+                {
+                    Text = group, Foreground = B("#FF6B75"), FontSize = 12, FontWeight = FontWeights.Bold,
+                    Margin = new Thickness(0, DeepList.Items.Count == 0 ? 0 : 14, 0, 6)
+                });
+            }
+            var content = new StackPanel();
+            content.Children.Add(new TextBlock { Text = it.Title, FontSize = 13, Foreground = B("#EDE6E8"), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
+            content.Children.Add(new TextBlock { Text = it.Detail, FontSize = 11, Foreground = B("#8F7C81"), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
+            DeepList.Items.Add(new CheckBox
+            {
+                Style = (Style)FindResource("MarsCheck"), IsChecked = it.Checked, Tag = it,
+                Content = content, Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
+        int rec = items.Count(i => i.Checked);
+        DeepHint.Text = items.Count == 0
+            ? "Kapatılacak gereksiz bir şey bulunamadı. Sisteminiz temiz."
+            : $"{items.Count} öğe bulundu, {rec} tanesi önerilen olarak işaretli. İstediğini aç/kapat, sonra SEÇİLENLERİ KAPAT'a bas.";
+    }
+
+    private async void DeepApply_Click(object sender, RoutedEventArgs e)
+    {
+        var chosen = DeepList.Items.OfType<CheckBox>().Where(c => c.IsChecked == true && c.Tag is DeepItem)
+                                   .Select(c => (DeepItem)c.Tag).ToList();
+        if (chosen.Count == 0) { DeepHint.Text = "Hiçbir şey seçili değil."; return; }
+
+        if (MessageBox.Show($"{chosen.Count} öğe kapatılacak.\nGeçici dosya temizliği dışındakiler GERİ AL ile geri açılabilir.\n\nDevam edilsin mi?",
+                "MARSX · Derin temizlik", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+        DeepHint.Text = "Uygulanıyor…";
+        var lines = await Task.Run(() => DeepScan.Apply(chosen));
+        foreach (var l in lines) Log(l);
+        Toast($"{chosen.Count} öğe işlendi.");
+        await RunDeepScan();
+    }
+
+    private async void DeepRevert_Click(object sender, RoutedEventArgs e)
+    {
+        var lines = await Task.Run(() => DeepScan.Revert());
+        foreach (var l in lines) Log(l);
+        Toast(lines.Count > 0 ? lines[^1] : "Tamam.");
+        await RunDeepScan();
+    }
+
     // ---------- Oyun ayar optimizasyonu ----------
     private void RefreshCfgList()
     {
@@ -414,6 +606,7 @@ public partial class MainWindow : Window
 
         var lines = await Task.Run(() => GameConfig.Apply(t, max));
         foreach (var l in lines) Log(l);
+        if (lines.Count > 0) Toast(lines[^1], lines[^1].Contains("⚠") ? "warn" : "ok");
         CfgPreview_Click(sender, e);
     }
 
@@ -452,6 +645,7 @@ public partial class MainWindow : Window
         };
         st.Save();
         SettingsHint.Text = $"{name} için profil kaydedildi.";
+        Toast($"{name} için profil kaydedildi.");
         Log($"Profil kaydedildi: {name}");
     }
 
@@ -479,10 +673,34 @@ public partial class MainWindow : Window
         SetPurge.IsChecked = st.PurgeStandby;
         OverlayChk.IsChecked = st.OverlayEnabled;
         SetCompare.IsChecked = st.AutoCompare;
+        SetStutter.IsChecked = st.StutterAnalysis;
+        ExtremeChk.IsChecked = st.ExtremeMode;
         try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
         KillBox.Text = st.ExtraKill;
         SafeBox.Text = st.ExtraSafe;
         _loadingUi = false;
+    }
+
+    // SİSTEM SINIRLARINI ZORLA: açmadan önce ne yapacağını anlatır ve onay ister
+    private void ExtremeChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingUi) return;
+        if (ExtremeChk.IsChecked == true)
+        {
+            var ok = MessageBox.Show(
+                "Extreme mod, oyun sırasında Windows'u sonuna kadar sadeleştirir:\n\n" +
+                "• Yazdırma, Xbox, konum gibi ek servisleri geçici durdurur\n" +
+                "• 100 MB üstü tüm uygulamaları kapatır (tarayıcılar dahil)\n" +
+                "• İşlemci çekirdek parkını kapatır, minimum işlemci hızını %100 yapar\n" +
+                "• Tüm Windows temizliği ve RAM temizleyiciyi açar\n\n" +
+                "Donanımı HIZ AŞIRTMAZ ve gerilim değiştirmez. Oyun bitince her şey otomatik geri alınır; ancak oyun sırasında yazıcı ve Xbox özellikleri çalışmaz, kapanan uygulamalardaki kaydedilmemiş işler kaybolabilir.\n\n" +
+                "Etkinleştirilsin mi?",
+                "MARSX · Sistem sınırlarını zorla", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (ok != MessageBoxResult.Yes) { ExtremeChk.IsChecked = false; return; }
+            Log("Extreme mod açıldı: oyun modunda sistem sınırları zorlanacak.", "warn");
+        }
+        AppSettings.Current.ExtremeMode = ExtremeChk.IsChecked == true;
+        AppSettings.Current.Save();
     }
 
     // Ana sayfadaki iki onay kutusu
@@ -505,6 +723,7 @@ public partial class MainWindow : Window
         st.DeepTweaks = SetDeep.IsChecked == true;
         st.PurgeStandby = SetPurge.IsChecked == true;
         st.AutoCompare = SetCompare.IsChecked == true;
+        st.StutterAnalysis = SetStutter.IsChecked == true;
         st.Save();
         if (startupChanged)
         {
@@ -525,6 +744,7 @@ public partial class MainWindow : Window
             AppSettings.Current.ExtraSafe = SafeBox.Text;
             AppSettings.Current.Save();
             SettingsHint.Text = "Listeler kaydedildi, bir sonraki oyunda geçerli.";
+            Toast("Ayarlar kaydedildi.");
             Log("Ayarlar kaydedildi.");
         }
         catch (Exception ex) { SettingsHint.Text = "Kaydedilemedi: " + ex.Message; }
@@ -610,6 +830,7 @@ public partial class MainWindow : Window
         if (info == null || info.Latest <= Updater.Current) { Log("Sürüm güncel."); return; }
 
         Log($"Yeni sürüm bulundu: {info.Tag}. İndiriliyor…");
+        Toast($"Yeni sürüm {info.Tag} indiriliyor…");
         StatusText.Text = $"Güncelleniyor · {info.Tag}";
         if (await Updater.ApplyAsync(info))
         {
@@ -635,6 +856,7 @@ public partial class MainWindow : Window
             var r = await Task.Run(() => Scanner.Run());
             CpuText.Text = $"{r.Cpu}  ({r.Cores} çekirdek / {r.Threads} thread)";
             GpuText.Text = r.Gpu;
+            CpuSub.Text = r.Cpu; GpuSub.Text = r.Gpu; DiskSub.Text = r.Disk;
             RamText.Text = $"{r.RamGb} GB";
             DiskText.Text = r.Disk;
             ScoreText.Text = r.Score.ToString();
@@ -752,12 +974,24 @@ public partial class MainWindow : Window
             _ = Task.Run(() => { try { _gpu = _sensors.Gpu(); } finally { _gpuBusy = false; } });
         }
 
-        SetBar(CpuBar, _cpu);
+        CpuSpark.Push(_cpu); SetRing(CpuRing, _cpu);
         CpuVal.Text = $"%{_cpu:0}";
-        SetBar(RamBar, _ram);
-        RamVal.Text = $"%{_ram:0}  ({used:0.0}/{total:0.0} GB)";
-        if (_gpu >= 0) { SetBar(GpuBar, _gpu); GpuVal.Text = $"%{_gpu:0}"; }
+        RamSpark.Push(_ram); SetRing(RamRing, _ram);
+        RamVal.Text = $"%{_ram:0}";
+        RamSub.Text = $"{used:0.0} / {total:0.0} GB";
+        if (_gpu >= 0) { GpuSpark.Push(_gpu); SetRing(GpuRing, _gpu); GpuVal.Text = $"%{_gpu:0}"; }
         else GpuVal.Text = "—";
+
+        // canlı FPS grafiği ve takılma analizi
+        _disk = _sensors.Disk();
+        DiskSpark.Push(_disk); SetRing(DiskRing, _disk);
+        DiskVal.Text = $"%{_disk:0}";
+        if (_live.Running)
+        {
+            var (liveFps, _) = _live.Snapshot();
+            if (liveFps > 0) FpsSpark.Push(liveFps);
+        }
+        TrackStutter();
 
         if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
@@ -823,6 +1057,8 @@ public partial class MainWindow : Window
         string gn = null;
         try { gn = g?.ProcessName; } catch { }
         _gameName = gn;
+        if (gn == null && _prevGame != null) StutterReport();
+        _prevGame = gn;
         bool running = gn != null;
         if (!running) { _userReverted = false; _compareDone = false; }
 
@@ -848,6 +1084,8 @@ public partial class MainWindow : Window
         bool aggr = prof != null ? prof.Aggressive : (Aggressive.IsChecked == true);
         bool deep = prof != null ? prof.DeepTweaks : AppSettings.Current.DeepTweaks;
         _activePurge = prof != null ? prof.PurgeStandby : AppSettings.Current.PurgeStandby;
+        bool extreme = AppSettings.Current.ExtremeMode;
+        if (extreme) { aggr = true; deep = true; _activePurge = true; }
         if (prof != null) Log($"Profil uygulanıyor: {gn}");
         try
         {
@@ -856,8 +1094,8 @@ public partial class MainWindow : Window
 
             var lines = await Task.Run(() =>
             {
-                var l = _tweaks.Apply(deep);                   // güç planı, servisler, Game Bar, zamanlayıcı
-                l.AddRange(_boost.Apply(g, aggr, _games));      // öncelik, kapatma, RAM
+                var l = _tweaks.Apply(deep, extreme);                   // güç planı, servisler, Game Bar, zamanlayıcı
+                l.AddRange(_boost.Apply(g, aggr, _games, extreme ? 100 : 200));      // öncelik, kapatma, RAM
                 return l;
             });
             foreach (var l in lines) Log(l);

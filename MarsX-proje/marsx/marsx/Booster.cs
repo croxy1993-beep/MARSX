@@ -96,7 +96,7 @@ public sealed class Booster
         return found;
     }
 
-    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames)
+    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames, int minMb = 200)
     {
         var log = new List<string>();
         Active = true;
@@ -146,7 +146,7 @@ public sealed class Booster
                                && !IsProtected(path);
 
                 // Kapatılacak mı? Listedeki ya da (agresif modda) 200 MB üstü kullanıcı uygulaması
-                bool kill = listed || (aggressive && userApp && ws >= 200L * 1024 * 1024);
+                bool kill = listed || (aggressive && userApp && ws >= minMb * 1048576L);
 
                 if (kill)
                 {

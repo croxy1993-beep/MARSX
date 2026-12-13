@@ -51,6 +51,26 @@ public sealed class Sensors
         return res;
     }
 
+    private PerformanceCounter _disk;
+    private bool _diskTried;
+
+    // Disk meşguliyeti (%)
+    public double Disk()
+    {
+        try
+        {
+            if (!_diskTried)
+            {
+                _diskTried = true;
+                _disk = new PerformanceCounter("PhysicalDisk", "% Disk Time", "_Total");
+                _disk.NextValue();
+                return 0;
+            }
+            return _disk == null ? 0 : Math.Min(100, _disk.NextValue());
+        }
+        catch { return 0; }
+    }
+
     // RAM: yüzde, kullanılan GB, toplam GB
     public static (double pct, double usedGb, double totalGb) RamInfo()
     {
