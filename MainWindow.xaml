@@ -1,0 +1,575 @@
+<Window x:Class="MarsX.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MarsX"
+        Title="MARSX" Width="1180" Height="780"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanMinimize"
+        Background="#050102" FontFamily="Segoe UI" Foreground="#EDE6E8"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+    <Grid>
+        <!-- Arka plan: GIF'teki gezegen sahnesi -->
+        <Image Source="bgmain.jpg" Stretch="UniformToFill" Opacity="0.85"/>
+        <Rectangle>
+            <Rectangle.Fill>
+                <RadialGradientBrush Center="0.5,0.5" RadiusX="0.85" RadiusY="0.85">
+                    <GradientStop Color="#00000000" Offset="0.35"/>
+                    <GradientStop Color="#E6000000" Offset="1"/>
+                </RadialGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <Image Source="logo.png" Width="640" Height="640" Opacity="0.09" HorizontalAlignment="Center"
+               VerticalAlignment="Center" Margin="260,40,0,0" IsHitTestVisible="False"/>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- Başlık çubuğu -->
+            <Grid Grid.Row="0" Background="#55000000" MouseLeftButtonDown="TitleBar_Down">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0">
+                    <Image Source="logo.png" Width="36" Height="36"/>
+                    <TextBlock FontSize="26" FontWeight="Black" FontStyle="Italic" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Run Text="MARS" Foreground="#F0F0F4"/><Run Text=" X" Foreground="#FF2D3A"/>
+                    </TextBlock>
+                    <Rectangle Width="1" Height="26" Fill="#66FF2D3A" Margin="18,0,18,0"/>
+                    <TextBlock Text="Oyun Performans Motoru" Foreground="#B8A9AD" FontSize="14" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="VersionText" Text="" Foreground="#6E5A5F" FontSize="12"
+                               Margin="14,3,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,10,0">
+                    <Button Content="—" Width="46" Height="56" Style="{StaticResource WinBtn}" Click="Min_Click"/>
+                    <Button Content="✕" Width="46" Height="56" Style="{StaticResource WinBtn}" Click="Close_Click"/>
+                </StackPanel>
+                <Rectangle Height="1" VerticalAlignment="Bottom">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#00FF2D3A" Offset="0"/>
+                            <GradientStop Color="#CCFF2D3A" Offset="0.5"/>
+                            <GradientStop Color="#00FF2D3A" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+            </Grid>
+
+            <!-- Gövde -->
+            <Grid Grid.Row="1" Margin="24,18,24,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="76"/>
+                    <ColumnDefinition Width="400"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Yan menü -->
+                <Border Grid.Column="0" Style="{StaticResource Card}" Padding="8,12" Margin="0,0,14,0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <Button x:Name="TabMain" Style="{StaticResource NavBtnOn}" Click="TabMain_Click" ToolTip="Oyun Modu">
+                            <StackPanel>
+                                <Path Data="{StaticResource IcBolt}" Style="{StaticResource Ico}" Stroke="White" Width="22" Height="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="OYUN" FontSize="9.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabTools" Style="{StaticResource NavBtn}" Click="TabTools_Click" ToolTip="Ölçüm ve Kontrol">
+                            <StackPanel>
+                                <Path Data="{StaticResource IcPulse}" Style="{StaticResource Ico}" Stroke="White" Width="22" Height="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="ÖLÇÜM" FontSize="9.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabCfg" Style="{StaticResource NavBtn}" Click="TabCfg_Click" ToolTip="Oyun Ayar Optimizasyonu">
+                            <StackPanel>
+                                <Path Data="{StaticResource IcSliders}" Style="{StaticResource Ico}" Stroke="White" Width="22" Height="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="GRAFİK" FontSize="9.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabDeep" Style="{StaticResource NavBtn}" Click="TabDeep_Click" ToolTip="Derin Tarama ve Temizlik">
+                            <StackPanel>
+                                <Path Data="{StaticResource IcSearch}" Style="{StaticResource Ico}" Stroke="White" Width="22" Height="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="DERİN" FontSize="9.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="TabSettings" Style="{StaticResource NavBtn}" Click="TabSettings_Click" ToolTip="Ayarlar">
+                            <StackPanel>
+                                <Path Data="{StaticResource IcGear}" Style="{StaticResource Ico}" Stroke="White" Width="22" Height="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="AYAR" FontSize="9.5" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Sol: sistem analizi -->
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IcChart}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                            <TextBlock Text="SİSTEM ANALİZİ" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                        </StackPanel>
+
+                        <Grid Margin="0,10,0,0" Height="140">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <local:Gauge x:Name="ScoreGauge" Grid.Column="0" Width="140" Height="140" HorizontalAlignment="Left"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="ScoreText" Text="--" FontSize="64" FontWeight="Bold" Foreground="White"/>
+                                <TextBlock Text="/100" FontSize="18" Foreground="#8F7C81" VerticalAlignment="Bottom" Margin="6,0,0,16"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock TextWrapping="Wrap" FontSize="15" Margin="0,4,0,0">
+                            <Run x:Name="VLead" Text="Henüz taranmadı." Foreground="#FF3B47" FontWeight="Bold"/>
+                            <Run x:Name="VRest" Text=""/>
+                        </TextBlock>
+
+                        <Rectangle Height="1" Fill="#33FF2D3A" Margin="0,14,0,12"/>
+
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{StaticResource IcLayers}" Style="{StaticResource Ico}" Stroke="#B8A9AD" Width="16" Height="16"/>
+                            <TextBlock Text="SİSTEM BİLGİLERİ" Foreground="#B8A9AD" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Path Data="{StaticResource IcCpu}" Style="{StaticResource Ico}" Width="22" Height="22" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="CpuText" Grid.Column="1" Text="—" Style="{StaticResource Val}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Margin="0,9,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Path Data="{StaticResource IcGpu}" Style="{StaticResource Ico}" Width="22" Height="22" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="GpuText" Grid.Column="1" Text="—" Style="{StaticResource Val}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Margin="0,9,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Path Data="{StaticResource IcRam}" Style="{StaticResource Ico}" Width="22" Height="22" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="RamText" Grid.Column="1" Text="—" Style="{StaticResource Val}" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Grid Margin="0,9,0,0">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Path Data="{StaticResource IcDisk}" Style="{StaticResource Ico}" Width="22" Height="22" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="DiskText" Grid.Column="1" Text="—" Style="{StaticResource Val}" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <Border Margin="0,16,0,0" Padding="14,10" CornerRadius="10" BorderThickness="1"
+                                BorderBrush="#88FF2D3A" Background="#22FF2D3A">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <Path Data="{StaticResource IcInfo}" Style="{StaticResource Ico}" Width="20" Height="20" HorizontalAlignment="Left"/>
+                                <TextBlock x:Name="AdviceText" Grid.Column="1" Text="Tarama sonrası darboğaz uyarısı burada görünür."
+                                           Foreground="#FF6B75" FontSize="13" TextWrapping="Wrap"/>
+                            </Grid>
+                        </Border>
+
+                        <Button x:Name="ScanBtn" Style="{StaticResource RedBtn}" Margin="0,16,0,0" Click="ScanBtn_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IcSearch}" Style="{StaticResource Ico}" Stroke="White" Width="18" Height="18" Margin="0,0,10,0"/>
+                                <TextBlock x:Name="ScanText" Text="SİSTEMİ TARA" FontSize="14"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+
+                <!-- Sağ -->
+                <Grid Grid.Column="2" Margin="18,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid x:Name="PageMain" Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Oyun modu -->
+                    <Border Grid.Row="0" Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IcGear}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                <TextBlock Text="OYUN MODU" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="StatusText" Text="Otomatik mod kapalı" FontSize="16" Margin="0,12,0,0"/>
+
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.4*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="BoostBtn" Grid.Column="0" Style="{StaticResource RedBtn}" Padding="16,18" Margin="0,0,10,0" Click="BoostBtn_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IcBolt}" Style="{StaticResource Ico}" Stroke="White" Width="20" Height="20" Margin="0,0,10,0"/>
+                                        <TextBlock x:Name="BoostText" Text="ŞİMDİ OPTİMİZE ET" FontSize="15"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ArmBtn" Grid.Column="1" Style="{StaticResource GhostBtn}" Padding="16,18" Click="ArmBtn_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IcClock}" Style="{StaticResource Ico}" Stroke="White" Width="18" Height="18" Margin="0,0,8,0"/>
+                                        <TextBlock x:Name="ArmText" Text="OTOMATİK MODU AÇ"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                <CheckBox x:Name="Aggressive" Style="{StaticResource MarsCheck}"
+                                          Content="Agresif mod (200 MB üstü tüm uygulamaları kapat)" Margin="0,0,26,0" Click="OptChanged"/>
+                                <CheckBox x:Name="RestoreChk" Style="{StaticResource MarsCheck}"
+                                          Content="Oyun bitince geri aç" IsChecked="True" Click="OptChanged"/>
+                            </StackPanel>
+                            <CheckBox x:Name="ExtremeChk" Style="{StaticResource MarsCheck}" Margin="0,12,0,0" Click="ExtremeChanged"
+                                      ToolTip="Donanımı hız aşırtmaz. Oyun sırasında Windows'u sonuna kadar sadeleştirir: ek servisleri durdurur, 100 MB üstü tüm uygulamaları kapatır, işlemci çekirdek parkını kapatır. Her şey otomatik geri alınır.">
+                                <TextBlock FontWeight="Bold" Foreground="#FF6B75" Text="SİSTEM SINIRLARINI ZORLA (Extreme mod)"/>
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Canlı izleme -->
+                    <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="{StaticResource IcPulse}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                <TextBlock Text="CANLI İZLEME" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                            </StackPanel>
+
+                            <UniformGrid Columns="4" Margin="0,12,0,0">
+                                <Border Margin="0,0,8,0" Padding="8,10" CornerRadius="10" Background="#33000000" BorderBrush="#33FF2D3A" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Width="66" Height="66" HorizontalAlignment="Center">
+                                            <local:Gauge x:Name="CpuRing" Thickness="6" Glow="False" Width="66" Height="66"/>
+                                            <TextBlock x:Name="CpuVal" Text="—" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="İŞLEMCİ" FontSize="11" FontWeight="Bold" Foreground="#FF6B75" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="CpuSub" Text="—" FontSize="10.5" Foreground="#8F7C81" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                        <local:Sparkline x:Name="CpuSpark" Height="20" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Margin="0,0,8,0" Padding="8,10" CornerRadius="10" Background="#33000000" BorderBrush="#33FF2D3A" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Width="66" Height="66" HorizontalAlignment="Center">
+                                            <local:Gauge x:Name="RamRing" Thickness="6" Glow="False" Width="66" Height="66"/>
+                                            <TextBlock x:Name="RamVal" Text="—" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="RAM" FontSize="11" FontWeight="Bold" Foreground="#FF6B75" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="RamSub" Text="—" FontSize="10.5" Foreground="#8F7C81" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                        <local:Sparkline x:Name="RamSpark" Height="20" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Margin="0,0,8,0" Padding="8,10" CornerRadius="10" Background="#33000000" BorderBrush="#33FF2D3A" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Width="66" Height="66" HorizontalAlignment="Center">
+                                            <local:Gauge x:Name="GpuRing" Thickness="6" Glow="False" Width="66" Height="66"/>
+                                            <TextBlock x:Name="GpuVal" Text="—" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="EKRAN KARTI" FontSize="11" FontWeight="Bold" Foreground="#FF6B75" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="GpuSub" Text="—" FontSize="10.5" Foreground="#8F7C81" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                        <local:Sparkline x:Name="GpuSpark" Height="20" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Margin="0,0,8,0" Padding="8,10" CornerRadius="10" Background="#33000000" BorderBrush="#33FF2D3A" BorderThickness="1">
+                                    <StackPanel>
+                                        <Grid Width="66" Height="66" HorizontalAlignment="Center">
+                                            <local:Gauge x:Name="DiskRing" Thickness="6" Glow="False" Width="66" Height="66"/>
+                                            <TextBlock x:Name="DiskVal" Text="—" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <TextBlock Text="DİSK" FontSize="11" FontWeight="Bold" Foreground="#FF6B75" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                        <TextBlock x:Name="DiskSub" Text="—" FontSize="10.5" Foreground="#8F7C81" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="120"/>
+                                        <local:Sparkline x:Name="DiskSpark" Height="20" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <TextBlock x:Name="GpuInfo" Foreground="#8F7C81" FontSize="12" Margin="0,2,0,0"
+                                       Text="GPU ayrıntısı okunuyor…"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Path Data="{StaticResource IcPulse}" Style="{StaticResource Ico}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,10,0"/>
+                                <TextBlock x:Name="BottleText" Text="Oyun bekleniyor… Darboğaz analizi oyun çalışırken yapılır."
+                                           Foreground="#CFC2C6" FontSize="13" TextWrapping="Wrap" MaxWidth="520"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Kayıt -->
+                    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcDoc}" Style="{StaticResource Ico}" Width="20" Height="20"/>
+                                    <TextBlock Text="KAYIT" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                    <TextBlock x:Name="LogCount" Text="0 kayıt" Foreground="#6E5A5F" FontSize="12"
+                                               VerticalAlignment="Center" Margin="12,1,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource GhostBtn}" Padding="12,4" FontSize="11" Content="KOPYALA"
+                                            Margin="0,0,8,0" Click="LogCopy_Click"/>
+                                    <Button Style="{StaticResource GhostBtn}" Padding="12,4" FontSize="11" Content="TEMİZLE" Click="LogClear_Click"/>
+                                </StackPanel>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="LogList"/>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                    </Grid>
+
+                    <!-- OYUN AYARI sayfası -->
+                    <Grid x:Name="PageCfg" Grid.Row="1" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcGear}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                    <TextBlock Text="OYUN AYAR OPTİMİZASYONU" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+
+                                <ListBox x:Name="CfgGames" Grid.Row="1" Height="120" Margin="0,12,0,0" Background="#CC1A0A0E"
+                                         BorderBrush="#5A1C26" ItemContainerStyle="{StaticResource MarsItem}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+
+                                <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                                    <CheckBox x:Name="CfgMax" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                              Content="Maksimum FPS (daha düşük görsel kalite). Kapalıyken dengeli profil uygulanır."/>
+                                    <WrapPanel>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="TARA" Margin="0,0,8,6" Click="CfgScan_Click"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="ÖNİZLE" Margin="0,0,8,6" Click="CfgPreview_Click"/>
+                                        <Button Style="{StaticResource RedBtn}" Padding="14,8" Content="UYGULA" Margin="0,0,8,6" Click="CfgApply_Click"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="GERİ AL" Margin="0,0,8,6" Click="CfgRestore_Click"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="DOSYA SEÇ" Margin="0,0,0,6" Click="CfgPick_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
+
+                                <TextBox x:Name="CfgPreview" Grid.Row="3" Style="{StaticResource MarsBox}" IsReadOnly="True"
+                                         TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                                <TextBlock x:Name="CfgHint" Grid.Row="4" Foreground="#8F7C81" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                           Text="Oyun kapalıyken uygula. Her uygulamadan önce yedek alınır. Yalnızca dosyada zaten olan ayarlar değişir; önizleme neyin değişeceğini gösterir."/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- ÖLÇÜM VE KONTROL sayfası -->
+                    <Grid x:Name="PageTools" Grid.Row="1" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Canlı FPS grafiği ve takılma analizi -->
+                        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="18,14">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcChart}" Style="{StaticResource Ico}" Width="20" Height="20"/>
+                                    <TextBlock Text="CANLI FPS (son 60 sn)" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+                                <local:Sparkline x:Name="FpsSpark" Max="0" Height="64" Margin="0,10,0,0"/>
+                                <TextBlock x:Name="StutterText" Foreground="#CFC2C6" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           Text="Takılma analizi: oyun açılınca burada görünür."/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- FPS ölçümü -->
+                        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,14,0,0">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcPulse}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                    <TextBlock Text="FPS ÖLÇÜMÜ (PresentMon)" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="PerfBefore" Text="Önce:  —" FontSize="14" Margin="0,12,0,0"/>
+                                <TextBlock x:Name="PerfAfter" Text="Sonra: —" FontSize="14" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="PerfDelta" Text="" FontSize="15" FontWeight="Bold" Foreground="#3DDC84" Margin="0,8,0,0"/>
+                                <Grid Margin="0,12,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="PerfBeforeBtn" Grid.Column="0" Style="{StaticResource GhostBtn}"
+                                            Content="ÖNCE ÖLÇ (30 sn)" Margin="0,0,10,0" Click="PerfBefore_Click"/>
+                                    <Button x:Name="PerfAfterBtn" Grid.Column="1" Style="{StaticResource RedBtn}"
+                                            Content="SONRA ÖLÇ (30 sn)" Click="PerfAfter_Click"/>
+                                </Grid>
+                                <TextBlock x:Name="PerfHint" Foreground="#8F7C81" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                           Text="Oyunu aç. Oyun modu KAPALIyken 'Önce'yi, açıkken 'Sonra'yı bas. İkisini de aynı yerde, aynı harekette ölç."/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Sağlık kontrolü -->
+                        <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,14,0,0">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Data="{StaticResource IcInfo}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                        <TextBlock Text="SİSTEM SAĞLIK KONTROLÜ" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                    </StackPanel>
+                                    <Button HorizontalAlignment="Right" Style="{StaticResource GhostBtn}" Padding="14,6"
+                                            Content="YENİLE" Click="HealthBtn_Click"/>
+                                </Grid>
+                                <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="HealthList"/>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- DERİN TARAMA sayfası -->
+                    <Grid x:Name="PageDeep" Grid.Row="1" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcSearch}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                    <TextBlock Text="DERİN TARAMA VE TEMİZLİK" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="1" Foreground="#B8A9AD" FontSize="12.5" TextWrapping="Wrap" Margin="0,10,0,0"
+                                           Text="Bilgisayarı baştan aşağı tarar: başlangıç programları, gereksiz Windows servisleri, telemetri görevleri ve geçici dosyalar. İşaretlediklerini kapatır. Önerilenler işaretli gelir; her şeyi sen seçersin. Geçici dosya temizliği dışındaki her şey GERİ AL ile geri açılır."/>
+
+                                <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                                    <Button Style="{StaticResource RedBtn}" Padding="16,9" Content="DERİN TARA" Margin="0,0,8,6" Click="DeepScan_Click"/>
+                                    <Button Style="{StaticResource GhostBtn}" Padding="16,9" Content="SEÇİLENLERİ KAPAT" Margin="0,0,8,6" Click="DeepApply_Click"/>
+                                    <Button Style="{StaticResource GhostBtn}" Padding="16,9" Content="GERİ AL" Margin="0,0,0,6" Click="DeepRevert_Click"/>
+                                </WrapPanel>
+
+                                <ScrollViewer Grid.Row="3" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="DeepList" Margin="0,0,8,0"/>
+                                </ScrollViewer>
+
+                                <TextBlock x:Name="DeepHint" Grid.Row="4" Foreground="#8F7C81" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"
+                                           Text="Başlamak için DERİN TARA'ya bas."/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- AYARLAR sayfası -->
+                    <Grid x:Name="PageSettings" Grid.Row="1" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{StaticResource IcSliders}" Style="{StaticResource Ico}" Width="22" Height="22"/>
+                                    <TextBlock Text="AYARLAR" Style="{StaticResource Head}" Margin="10,0,0,0"/>
+                                </StackPanel>
+
+                                <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel Margin="0,0,10,0">
+                                        <CheckBox x:Name="SetStartup" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Windows ile birlikte başlat (küçülmüş açılır)" Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetAutoArm" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Açılışta otomatik modu aç" Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetDeep" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Gelişmiş Windows temizliği (Windows Update, Teslim Optimizasyonu, hata raporlama, şeffaflık, bildirimler)"
+                                                  Click="SettingChanged"/>
+                                        <CheckBox x:Name="OverlayChk" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                      Content="Oyun içi overlay (FPS, %1 low, sıcaklık) · kenarlıksız pencere modunda görünür"
+                                      Click="OverlayChanged"/>
+                                        <CheckBox x:Name="SetStutter" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Takılma analizi: oyun sırasında takılmanın sebebini bul (PresentMon arka planda çalışır)"
+                                                  Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetCompare" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Otomatik önce/sonra ölçümü (oyun açılınca ~40 sn oyun modu KAPALI ölçülür, sonra açılıp tekrar ölçülür)"
+                                                  Click="SettingChanged"/>
+                                        <CheckBox x:Name="SetPurge" Style="{StaticResource MarsCheck}" Margin="0,0,0,14"
+                                                  Content="RAM temizleyici (boş bellek bitince bekleme listesini boşalt)" Click="SettingChanged"/>
+
+                                        <TextBlock Text="OYUN LİSTESİ (satır başına bir süreç adı, .exe olmadan)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="GamesBox" Style="{StaticResource MarsBox}" Height="90" Margin="0,6,0,14"/>
+
+                                        <TextBlock Text="OYUN SIRASINDA KAPATILACAK UYGULAMALAR (tepsideki gereksizler)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="KillBox" Style="{StaticResource MarsBox}" Height="90" Margin="0,6,0,8"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,8" HorizontalAlignment="Left"
+                                                Content="ÇALIŞAN UYGULAMALARI LİSTELE" Click="ListRunning_Click"/>
+                                        <ListBox x:Name="RunningList" Height="130" Margin="0,8,0,14" Background="#CC1A0A0E"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 BorderBrush="#5A1C26" ItemContainerStyle="{StaticResource MarsItem}"
+                                                 MouseDoubleClick="RunningList_DoubleClick"/>
+
+                                        <TextBlock Text="ASLA DOKUNULMAYACAK UYGULAMALAR" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="SafeBox" Style="{StaticResource MarsBox}" Height="70" Margin="0,6,0,14"/>
+
+                                        <TextBlock Text="OYUN PROFİLİ (oyuna özel ayar, süreç adı .exe olmadan)" Foreground="#B8A9AD" FontSize="12"/>
+                                        <TextBox x:Name="ProfGame" Style="{StaticResource MarsBox}" Height="32" AcceptsReturn="False"
+                                                 Margin="0,6,0,8" LostFocus="ProfGame_LostFocus"/>
+                                        <StackPanel Orientation="Horizontal">
+                                            <CheckBox x:Name="ProfAggr" Style="{StaticResource MarsCheck}" Content="Agresif mod" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ProfDeep" Style="{StaticResource MarsCheck}" Content="Gelişmiş temizlik" IsChecked="True" Margin="0,0,18,0"/>
+                                            <CheckBox x:Name="ProfPurge" Style="{StaticResource MarsCheck}" Content="RAM temizleyici" IsChecked="True"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+                                            <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="PROFİLİ KAYDET" Margin="0,0,10,0" Click="SaveProfile_Click"/>
+                                            <Button Style="{StaticResource GhostBtn}" Padding="14,8" Content="PROFİLİ SİL" Click="DeleteProfile_Click"/>
+                                        </StackPanel>
+                                        <TextBlock Foreground="#6E5A5F" FontSize="11" Text="Profil yoksa genel ayarlar geçerli olur."/>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,14,0,0">
+                                    <Button Style="{StaticResource RedBtn}" Content="KAYDET" Padding="26,10" Margin="0,0,10,0" Click="SaveLists_Click"/>
+                                    <Button Style="{StaticResource GhostBtn}" Content="BIOS REHBERİ" Padding="20,10" Margin="0,0,14,0" Click="BiosBtn_Click"/>
+                                    <TextBlock x:Name="SettingsHint" Foreground="#8F7C81" FontSize="12" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" MaxWidth="300"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- Uygulama içi bildirim -->
+        <Border x:Name="ToastBox" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,40,40"
+                Padding="16,10" CornerRadius="10" Background="#F2140609" BorderBrush="#3DDC84" BorderThickness="1"
+                MaxWidth="430" Opacity="0" IsHitTestVisible="False">
+            <TextBlock x:Name="ToastText" Foreground="White" FontSize="13" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Köşe çerçeveleri (neon) -->
+        <Path x:Name="CornerTL" Data="M0,38 V8 Q0,0 8,0 H48" Stroke="#FF2D3A" StrokeThickness="2" Width="48" Height="38"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" IsHitTestVisible="False">
+            <Path.Effect><DropShadowEffect Color="#FF1A2A" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/></Path.Effect>
+        </Path>
+        <Path Data="M0,38 V8 Q0,0 8,0 H48" Stroke="#FF2D3A" StrokeThickness="2" Width="48" Height="38"
+              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+            <Path.RenderTransform><ScaleTransform ScaleX="-1"/></Path.RenderTransform>
+            <Path.Effect><DropShadowEffect Color="#FF1A2A" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/></Path.Effect>
+        </Path>
+        <Path Data="M0,38 V8 Q0,0 8,0 H48" Stroke="#FF2D3A" StrokeThickness="2" Width="48" Height="38"
+              HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+            <Path.RenderTransform><ScaleTransform ScaleY="-1"/></Path.RenderTransform>
+            <Path.Effect><DropShadowEffect Color="#FF1A2A" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/></Path.Effect>
+        </Path>
+        <Path Data="M0,38 V8 Q0,0 8,0 H48" Stroke="#FF2D3A" StrokeThickness="2" Width="48" Height="38"
+              HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+            <Path.RenderTransform><ScaleTransform ScaleX="-1" ScaleY="-1"/></Path.RenderTransform>
+            <Path.Effect><DropShadowEffect Color="#FF1A2A" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/></Path.Effect>
+        </Path>
+    </Grid>
+</Window>

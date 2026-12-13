@@ -1,0 +1,14 @@
+<Window x:Class="MarsX.IntroWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MARSX" Width="1280" Height="720"
+        WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="Black" Loaded="Window_Loaded">
+    <Grid x:Name="Root" Background="Black">
+        <!-- 1080p 60 FPS açılış videosu (GPU ile çözülür) -->
+        <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual"
+                      Stretch="UniformToFill" IsMuted="True" ScrubbingEnabled="False"
+                      MediaOpened="Player_Opened" MediaEnded="Player_Ended" MediaFailed="Player_Failed"/>
+    </Grid>
+</Window>
