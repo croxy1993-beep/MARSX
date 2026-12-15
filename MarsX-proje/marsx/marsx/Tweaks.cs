@@ -85,8 +85,11 @@ public sealed class Tweaks
         if (dup != null)
         {
             _state.Add("dup|" + dup);
+            // PCIe bağlantı güç tasarrufu ve USB seçici askı kapalı (geçici plan, geri alınınca silinir)
+            Sys.Run("powercfg", $"/setacvalueindex {dup} 501a4d13-42af-4429-9fd1-a8218c268e20 ee12f906-d277-404b-b6da-e5fa1a576df5 0");
+            Sys.Run("powercfg", $"/setacvalueindex {dup} 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0");
             Sys.Run("powercfg", "/setactive " + dup);
-            log.Add("Güç planı: Ultimate Performance");
+            log.Add("Güç planı: Ultimate Performance (PCIe ve USB güç tasarrufu kapalı)");
             if (extreme)
             {
                 // Çekirdek parkı kapalı, minimum işlemci hızı %100, agresif boost (geçici planda; geri alınınca plan silinir)

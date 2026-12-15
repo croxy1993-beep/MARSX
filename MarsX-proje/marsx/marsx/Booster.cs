@@ -10,6 +10,35 @@ public sealed class Booster
     [DllImport("psapi.dll", SetLastError = true)]
     private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PowerThrottling { public uint Version; public uint ControlMask; public uint StateMask; }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(IntPtr hProcess, int infoClass, ref PowerThrottling info, int size);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessInformation(IntPtr hProcess, int infoClass, ref uint info, int size);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationProcess(IntPtr hProcess, int infoClass, ref int info, int size);
+
+    // Arka plan süreci: verimlilik modu (EcoQoS), en düşük bellek ve disk önceliği
+    private static void LowerExtras(IntPtr h)
+    {
+        try { var pt = new PowerThrottling { Version = 1, ControlMask = 1, StateMask = 1 }; SetProcessInformation(h, 4, ref pt, Marshal.SizeOf<PowerThrottling>()); } catch { }
+        try { uint mp = 1; SetProcessInformation(h, 0, ref mp, sizeof(uint)); } catch { }
+        try { int io = 0; NtSetInformationProcess(h, 33, ref io, sizeof(int)); } catch { }
+    }
+
+    private static void RestoreExtras(IntPtr h)
+    {
+        try { var pt = new PowerThrottling { Version = 1, ControlMask = 0, StateMask = 0 }; SetProcessInformation(h, 4, ref pt, Marshal.SizeOf<PowerThrottling>()); } catch { }
+        try { uint mp = 5; SetProcessInformation(h, 0, ref mp, sizeof(uint)); } catch { }
+        try { int io = 2; NtSetInformationProcess(h, 33, ref io, sizeof(int)); } catch { }
+    }
+
+    private readonly List<(int pid, string name, ProcessPriorityClass pc)> _lowered = new();
+
     // Asla dokunulmayacak süreçler (sistem, güvenlik, başlatıcılar, sürücüler, yayın/sesli sohbet)
     private static readonly HashSet<string> Safe = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -81,6 +110,26 @@ public sealed class Booster
 
     public static bool IsSafeName(string name) => Safe.Contains(name);
 
+    // Tasarruf modu: sadece oyun önceliği, hiçbir şey kapatılmaz
+    public List<string> Light(Process game)
+    {
+        var log = new List<string>();
+        Active = true;
+        _restore.Clear(); _lowered.Clear();
+        LastKilled = 0; LastLowered = 0; LastFreedMb = 0;
+        try
+        {
+            if (game != null)
+            {
+                game.PriorityClass = ProcessPriorityClass.AboveNormal;
+                log.Add($"Oyun önceliği yükseltildi: {game.ProcessName}");
+            }
+        }
+        catch { log.Add("Oyun önceliği ayarlanamadı."); }
+        log.Add("Tasarruf modu: hiçbir uygulama kapatılmadı.");
+        return log;
+    }
+
     public static Process FindGame(HashSet<string> names)
     {
         Process found = null;
@@ -96,11 +145,12 @@ public sealed class Booster
         return found;
     }
 
-    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames, int minMb = 200)
+    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames, int minMb = 200, bool lowIo = true)
     {
         var log = new List<string>();
         Active = true;
         _restore.Clear();
+        _lowered.Clear();
         LastKilled = 0; LastLowered = 0; LastFreedMb = 0;
 
         try
@@ -158,8 +208,16 @@ public sealed class Booster
                 }
                 else if (userApp)
                 {
-                    // Kapatmıyoruz: düşük öncelik + RAM'i sıkıştır
-                    try { p.PriorityClass = ProcessPriorityClass.BelowNormal; lowered++; } catch { }
+                    // Kapatmıyoruz: düşük öncelik, verimlilik modu, düşük disk/RAM önceliği, RAM'i sıkıştır
+                    try
+                    {
+                        var orig = p.PriorityClass;
+                        p.PriorityClass = ProcessPriorityClass.BelowNormal;
+                        lowered++;
+                        _lowered.Add((p.Id, name, orig));
+                        if (lowIo) LowerExtras(p.Handle);
+                    }
+                    catch { }
                     try { if (EmptyWorkingSet(p.Handle)) trimmed++; } catch { }
                 }
             }
@@ -184,6 +242,20 @@ public sealed class Booster
         var log = new List<string>();
         if (!Active) return log;
         Active = false;
+
+        // Düşük öncelik, verimlilik modu, disk/RAM önceliği eski haline
+        foreach (var l in _lowered)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(l.pid);
+                if (p.ProcessName != l.name) continue;
+                p.PriorityClass = l.pc;
+                RestoreExtras(p.Handle);
+            }
+            catch { }
+        }
+        _lowered.Clear();
 
         if (reopen)
         {

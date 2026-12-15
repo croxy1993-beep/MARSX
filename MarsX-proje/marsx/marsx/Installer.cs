@@ -21,7 +21,11 @@ public static class Installer
 
             bool inPlace = string.Equals(Path.GetFullPath(self), Path.GetFullPath(InstalledExe),
                                          StringComparison.OrdinalIgnoreCase);
-            if (inPlace) return false;
+            if (inPlace)
+            {
+                EnsureShortcuts();   // kısayol silindiyse ya da hiç oluşmadıysa yeniden dene
+                return false;
+            }
 
             bool fresh = !File.Exists(InstalledExe);
             Directory.CreateDirectory(InstallDir);
@@ -30,7 +34,7 @@ public static class Installer
             if (fresh || InstalledVersion() < Updater.Current)
                 File.Copy(self, InstalledExe, true);
 
-            if (fresh) MakeShortcuts();
+            EnsureShortcuts();
 
             Process.Start(new ProcessStartInfo(InstalledExe) { UseShellExecute = true, WorkingDirectory = InstallDir });
             return true;
@@ -49,29 +53,50 @@ public static class Installer
         return new Version(0, 0);
     }
 
-    private static void MakeShortcuts()
+    // Masaüstü ve Başlat menüsü kısayolu yoksa oluşturur. Masaüstü kısayolu varsa true döner.
+    public static bool EnsureShortcuts()
     {
-        string[] dirs =
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs)
-        };
-        foreach (var d in dirs)
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+        bool ok = false;
+        foreach (var dir in new[] { desktop, programs })
         {
             try
             {
-                string lnk = Path.Combine(d, "MARSX.lnk");
-                if (File.Exists(lnk)) continue;
-                Type t = Type.GetTypeFromProgID("WScript.Shell");
-                dynamic sh = Activator.CreateInstance(t);
-                dynamic s = sh.CreateShortcut(lnk);
-                s.TargetPath = InstalledExe;
-                s.WorkingDirectory = InstallDir;
-                s.IconLocation = InstalledExe + ",0";
-                s.Description = "MARSX Oyun Performans Motoru";
-                s.Save();
+                if (string.IsNullOrEmpty(dir)) continue;
+                string lnk = Path.Combine(dir, "MARSX.lnk");
+                if (!File.Exists(lnk)) CreateShortcut(lnk);
+                if (dir == desktop) ok = File.Exists(lnk);
             }
             catch { }
         }
+        return ok;
+    }
+
+    private static void CreateShortcut(string lnk)
+    {
+        string target = File.Exists(InstalledExe) ? InstalledExe : Environment.ProcessPath;
+
+        // 1) WScript.Shell (COM)
+        try
+        {
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            dynamic sh = Activator.CreateInstance(t);
+            dynamic s = sh.CreateShortcut(lnk);
+            s.TargetPath = target;
+            s.WorkingDirectory = Path.GetDirectoryName(target);
+            s.IconLocation = target + ",0";
+            s.Description = "MARSX Oyun Performans Motoru";
+            s.Save();
+        }
+        catch { }
+        if (File.Exists(lnk)) return;
+
+        // 2) Yedek yöntem: PowerShell
+        string q(string x) => x.Replace("'", "''");
+        string ps = $"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{q(lnk)}');" +
+                    $"$s.TargetPath='{q(target)}';$s.WorkingDirectory='{q(Path.GetDirectoryName(target))}';" +
+                    $"$s.IconLocation='{q(target)},0';$s.Save()";
+        Sys.Run("powershell", "-NoProfile -ExecutionPolicy Bypass -Command \"" + ps.Replace("\"", "\\\"") + "\"");
     }
 }

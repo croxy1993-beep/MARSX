@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace MarsX;
 
@@ -11,7 +12,26 @@ public partial class OverlayWindow : Window
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int index, int value);
 
-    public OverlayWindow() { InitializeComponent(); }
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    private readonly DispatcherTimer _top = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    public OverlayWindow()
+    {
+        InitializeComponent();
+        // Oyun penceresi öne çıksa bile overlay'i her 0,4 sn'de yeniden en üste al
+        _top.Tick += (s, e) =>
+        {
+            try
+            {
+                var h = new WindowInteropHelper(this).Handle;
+                SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0040); // NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
+            }
+            catch { }
+        };
+        IsVisibleChanged += (s, e) => { if (IsVisible) _top.Start(); else _top.Stop(); };
+    }
 
     private void Window_SourceInitialized(object sender, EventArgs e)
     {

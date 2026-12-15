@@ -11,7 +11,8 @@ public sealed class DeepItem
     public string Title = "", Detail = "";
     public bool Checked;
     public string Hive = "", Key = "", Name = "";   // başlangıç: HKCU/HKLM, Run/Run32/StartupFolder, değer/dosya adı
-    public string Path = "";                         // zamanlanmış görev yolu
+    public string Path = "";                         // zamanlanmış görev yolu / kayıt defteri yolu (ilke)
+    public int Value;                                // ilke: yazılacak değer
 }
 
 // Derin tarama: başlangıç programları, gereksiz Windows servisleri, telemetri görevleri, geçici dosyalar.
@@ -92,6 +93,7 @@ public static class DeepScan
         try { ScanStartup(list); } catch { }
         try { ScanServices(list); } catch { }
         try { ScanTasks(list); } catch { }
+        try { ScanPolicies(list); } catch { }
         try { ScanTemp(list); } catch { }
         return list;
     }
@@ -200,6 +202,38 @@ public static class DeepScan
         }
     }
 
+    // Tarayıcı arka plan modları, Widgets, Copilot: tepsideki gereksizlerin kaynağında kapatılması
+    private static readonly (string hive, string path, string name, int value, string title, string detail)[] Policies =
+    {
+        ("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0, "Edge başlangıç hızlandırma",
+            "Edge'in Windows açılışında arka planda hazır beklemesini kapatır (tarayıcıda 'kuruluş tarafından yönetiliyor' yazısı çıkabilir)"),
+        ("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0, "Edge arka plan modu",
+            "Edge kapatıldıktan sonra tepside çalışmaya devam etmesini kapatır"),
+        ("HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", 0, "Chrome arka plan modu",
+            "Chrome kapatıldıktan sonra tepside çalışmaya devam etmesini kapatır"),
+        ("HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0, "Windows Widgets (Pano)",
+            "Widgets sürecini ve haber akışını kapatır"),
+        ("HKCU", @"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, "Windows Copilot",
+            "Copilot'u kapatır")
+    };
+
+    private static void ScanPolicies(List<DeepItem> list)
+    {
+        bool chrome = Directory.Exists(@"C:\Program Files\Google\Chrome") || Directory.Exists(@"C:\Program Files (x86)\Google\Chrome");
+        foreach (var p in Policies)
+        {
+            if (p.path.Contains("Chrome") && !chrome) continue;
+            var root = p.hive == "HKCU" ? Registry.CurrentUser : Registry.LocalMachine;
+            using var k = root.OpenSubKey(p.path);
+            if (k?.GetValue(p.name) is int cur && cur == p.value) continue;   // zaten uygulanmış
+            list.Add(new DeepItem
+            {
+                Kind = "policy", Group = "TEPSİDEKİ VE ARKA PLANDAKİ WINDOWS ÖZELLİKLERİ", Title = p.title,
+                Detail = p.detail, Hive = p.hive, Path = p.path, Name = p.name, Value = p.value, Checked = true
+            });
+        }
+    }
+
     private static long TempBytes(string dir)
     {
         long total = 0;
@@ -264,6 +298,16 @@ public static class DeepScan
                         var (code, _) = Exec("schtasks", $"/change /tn \"{it.Path}\" /disable");
                         if (code == 0) { backup.Add("task|" + it.Path); log.Add("Görev kapatıldı: " + it.Title); }
                         else log.Add("⚠ Görev kapatılamadı (izin yok): " + it.Title);
+                        break;
+                    }
+                    case "policy":
+                    {
+                        var root = it.Hive == "HKCU" ? Registry.CurrentUser : Registry.LocalMachine;
+                        using var k = root.CreateSubKey(it.Path);
+                        object prev = k.GetValue(it.Name);
+                        backup.Add($"policy|{it.Hive}|{it.Path}|{it.Name}|{(prev is int pi ? pi.ToString() : "null")}");
+                        k.SetValue(it.Name, it.Value, RegistryValueKind.DWord);
+                        log.Add("Windows özelliği kapatıldı: " + it.Title);
                         break;
                     }
                     case "temp":
@@ -338,6 +382,15 @@ public static class DeepScan
                     {
                         Exec("sc", $"config {p[1]} start= {p[2]}");
                         if (p[2] == "auto" || p[2] == "delayed-auto") Exec("sc", "start " + p[1]);
+                        n++;
+                        break;
+                    }
+                    case "policy":
+                    {
+                        var root = p[1] == "HKCU" ? Registry.CurrentUser : Registry.LocalMachine;
+                        using var k = root.CreateSubKey(p[2]);
+                        if (p[4] == "null") k.DeleteValue(p[3], false);
+                        else k.SetValue(p[3], int.Parse(p[4]), RegistryValueKind.DWord);
                         n++;
                         break;
                     }

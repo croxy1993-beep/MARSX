@@ -45,7 +45,9 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private HashSet<string> _games = Booster.LoadGames();
 
-    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy, _cleanBusy, _loadingUi, _gpuReadBusy, _liveBusy, _activePurge = true;
+    private bool _armed, _manual, _busy, _scanning, _userReverted, _gpuBusy, _perfBusy, _cleanBusy, _loadingUi, _gpuReadBusy, _liveBusy, _activePurge = true, _proBusy;
+    private readonly ProBalance _pro = new();
+    private int _gamePid = -1;
     private int _n;
     private double _gpu = -1, _cpu, _ram;
     private string _gameName; // çalışan oyunun adı, yoksa null
@@ -229,6 +231,7 @@ public partial class MainWindow : Window
         // Çıkışta tüm sistem ayarları eski haline dönsün
         if (_boost.Active) _boost.Revert(RestoreChk.IsChecked == true);
         if (_tweaks.Active) _tweaks.Revert();
+        _pro.RestoreAll();
         _live.Stop();
         _overlay?.Close();
         try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId); } catch { }
@@ -619,6 +622,58 @@ public partial class MainWindow : Window
         CfgPreview_Click(sender, e);
     }
 
+    // ---------- Mod kartları ----------
+    private void Mode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button b && b.Tag is string m) SetMode(m, true);
+    }
+
+    private void SetMode(string mode, bool save)
+    {
+        if (mode != "dengeli" && mode != "tasarruf") mode = "performans";
+        ModePerf.Style = (Style)FindResource(mode == "performans" ? "ModeBtnOn" : "ModeBtn");
+        ModeBal.Style = (Style)FindResource(mode == "dengeli" ? "ModeBtnOn" : "ModeBtn");
+        ModeEco.Style = (Style)FindResource(mode == "tasarruf" ? "ModeBtnOn" : "ModeBtn");
+        if (!save) return;
+        AppSettings.Current.Mode = mode;
+        AppSettings.Current.Save();
+        Toast(mode == "performans" ? "Performans modu: tüm optimizasyonlar açık."
+            : mode == "dengeli" ? "Dengeli mod: bilinen gereksizler kapanır, agresif ve Extreme devre dışı."
+            : "Tasarruf modu: sadece oyun önceliği yükselir, hiçbir şey kapanmaz.");
+    }
+
+    // ---------- Anlık grafik sekmeleri ----------
+    private void ChartTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button b || b.Tag is not string t) return;
+        BigCpu.Visibility = t == "cpu" ? Visibility.Visible : Visibility.Collapsed;
+        BigGpu.Visibility = t == "gpu" ? Visibility.Visible : Visibility.Collapsed;
+        BigRam.Visibility = t == "ram" ? Visibility.Visible : Visibility.Collapsed;
+        BigFps.Visibility = t == "fps" ? Visibility.Visible : Visibility.Collapsed;
+        ChartCpu.Style = (Style)FindResource(t == "cpu" ? "RedBtn" : "GhostBtn");
+        ChartGpu.Style = (Style)FindResource(t == "gpu" ? "RedBtn" : "GhostBtn");
+        ChartRam.Style = (Style)FindResource(t == "ram" ? "RedBtn" : "GhostBtn");
+        ChartFps.Style = (Style)FindResource(t == "fps" ? "RedBtn" : "GhostBtn");
+    }
+
+    // ---------- Hızlı işlemler ----------
+    private async void QuickDeep_Click(object sender, RoutedEventArgs e) { ShowTab(4); await RunDeepScan(); }
+
+    private void QuickCfg_Click(object sender, RoutedEventArgs e) { ShowTab(3); if (CfgGames.Items.Count == 0) RefreshCfgList(); }
+
+    private void QuickDisplay_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo("ms-settings:display-advanced") { UseShellExecute = true }); }
+        catch { Toast("Windows ekran ayarları açılamadı.", "warn"); }
+    }
+
+    private async void QuickShortcut_Click(object sender, RoutedEventArgs e)
+    {
+        bool ok = await Task.Run(() => Installer.EnsureShortcuts());
+        Toast(ok ? "Masaüstü kısayolu hazır." : "Kısayol oluşturulamadı.", ok ? "ok" : "warn");
+        Log(ok ? "Masaüstü kısayolu oluşturuldu/doğrulandı." : "Kısayol oluşturulamadı.", ok ? "ok" : "warn");
+    }
+
     // ---------- Oyun profilleri ----------
     private void ProfGame_LostFocus(object sender, RoutedEventArgs e)
     {
@@ -674,6 +729,8 @@ public partial class MainWindow : Window
         OverlayChk.IsChecked = st.OverlayEnabled;
         SetCompare.IsChecked = st.AutoCompare;
         SetStutter.IsChecked = st.StutterAnalysis;
+        SetThrottle.IsChecked = st.DynamicThrottle;
+        SetMode(st.Mode, false);
         ExtremeChk.IsChecked = st.ExtremeMode;
         try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
         KillBox.Text = st.ExtraKill;
@@ -724,6 +781,7 @@ public partial class MainWindow : Window
         st.PurgeStandby = SetPurge.IsChecked == true;
         st.AutoCompare = SetCompare.IsChecked == true;
         st.StutterAnalysis = SetStutter.IsChecked == true;
+        st.DynamicThrottle = SetThrottle.IsChecked == true;
         st.Save();
         if (startupChanged)
         {
@@ -857,6 +915,7 @@ public partial class MainWindow : Window
             CpuText.Text = $"{r.Cpu}  ({r.Cores} çekirdek / {r.Threads} thread)";
             GpuText.Text = r.Gpu;
             CpuSub.Text = r.Cpu; GpuSub.Text = r.Gpu; DiskSub.Text = r.Disk;
+            OsText.Text = r.Os;
             RamText.Text = $"{r.RamGb} GB";
             DiskText.Text = r.Disk;
             ScoreText.Text = r.Score.ToString();
@@ -974,24 +1033,42 @@ public partial class MainWindow : Window
             _ = Task.Run(() => { try { _gpu = _sensors.Gpu(); } finally { _gpuBusy = false; } });
         }
 
-        CpuSpark.Push(_cpu); SetRing(CpuRing, _cpu);
+        CpuSpark.Push(_cpu); BigCpu.Push(_cpu);
         CpuVal.Text = $"%{_cpu:0}";
-        RamSpark.Push(_ram); SetRing(RamRing, _ram);
+        RamSpark.Push(_ram); BigRam.Push(_ram);
         RamVal.Text = $"%{_ram:0}";
         RamSub.Text = $"{used:0.0} / {total:0.0} GB";
-        if (_gpu >= 0) { GpuSpark.Push(_gpu); SetRing(GpuRing, _gpu); GpuVal.Text = $"%{_gpu:0}"; }
+        if (_gpu >= 0) { GpuSpark.Push(_gpu); BigGpu.Push(_gpu); GpuVal.Text = $"%{_gpu:0}"; }
         else GpuVal.Text = "—";
 
         // canlı FPS grafiği ve takılma analizi
         _disk = _sensors.Disk();
-        DiskSpark.Push(_disk); SetRing(DiskRing, _disk);
+        DiskSpark.Push(_disk);
         DiskVal.Text = $"%{_disk:0}";
         if (_live.Running)
         {
             var (liveFps, _) = _live.Snapshot();
-            if (liveFps > 0) FpsSpark.Push(liveFps);
+            if (liveFps > 0) { FpsSpark.Push(liveFps); BigFps.Push(liveFps); }
         }
         TrackStutter();
+
+        // Dinamik arka plan kısma: oyun sırasında sonradan CPU çalmaya başlayanları kıs
+        if (_boost.Active && AppSettings.Current.DynamicThrottle && _n % 2 == 0 && !_proBusy)
+        {
+            _proBusy = true;
+            int gpid = _gamePid;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    var extraSafe = AppSettings.Lines(AppSettings.Current.ExtraSafe);
+                    var logs = _pro.Tick(gpid, name => Booster.IsSafeName(name) || extraSafe.Contains(name));
+                    if (logs.Count > 0) Dispatcher.Invoke(() => { foreach (var msg in logs) Log(msg); });
+                }
+                catch { }
+                finally { _proBusy = false; }
+            });
+        }
 
         if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
@@ -1038,9 +1115,9 @@ public partial class MainWindow : Window
         if (gs != null && gs.Throttle == "Isı sınırı")
             BottleText.Text = $"⚠ Ekran kartı ısıdan yavaşlıyor ({gs.Temp:0}°C). Kasa havalandırmasını ve fan eğrisini kontrol et.";
         else if (_cpu >= 90 && (_gpu < 0 || _gpu < 75))
-            BottleText.Text = $"⚠ İşlemci darboğazı: CPU %{_cpu:0} dolu, GPU boşta. FPS'i işlemci sınırlıyor.";
+            BottleText.Text = $"⚠ İşlemci darboğazı (CPU %{_cpu:0}). Oyunda görüş mesafesi, parçacık ve gölge ayarlarını düşür.";
         else if (_gpu >= 95)
-            BottleText.Text = "GPU sınırında çalışıyor. Bu normal; FPS artışı için grafik ayarlarını düşür.";
+            BottleText.Text = "GPU sınırında (normal). FPS için oyunda çözünürlük ölçeği, anti-aliasing ve doku kalitesini düşür.";
         else if (_ram >= 90)
             BottleText.Text = $"⚠ RAM darboğazı: %{_ram:0} dolu. Arka plan uygulamalarını kapat.";
         else
@@ -1086,16 +1163,22 @@ public partial class MainWindow : Window
         _activePurge = prof != null ? prof.PurgeStandby : AppSettings.Current.PurgeStandby;
         bool extreme = AppSettings.Current.ExtremeMode;
         if (extreme) { aggr = true; deep = true; _activePurge = true; }
+        string mode = AppSettings.Current.Mode;
+        if (mode == "dengeli") { aggr = false; deep = false; extreme = false; _activePurge = false; }
+        bool light = mode == "tasarruf";
+        bool lowIo = AppSettings.Current.DynamicThrottle;
         if (prof != null) Log($"Profil uygulanıyor: {gn}");
         try
         {
+            _gamePid = g?.Id ?? -1;
             _sessionStart = DateTime.Now;
             _sumCpu = 0; _sumRam = 0; _ticks = 0;
 
             var lines = await Task.Run(() =>
             {
+                if (light) return _boost.Light(g);                       // tasarruf: sadece oyun önceliği
                 var l = _tweaks.Apply(deep, extreme);                   // güç planı, servisler, Game Bar, zamanlayıcı
-                l.AddRange(_boost.Apply(g, aggr, _games, extreme ? 100 : 200));      // öncelik, kapatma, RAM
+                l.AddRange(_boost.Apply(g, aggr, _games, extreme ? 100 : 200, lowIo));      // öncelik, kapatma, RAM
                 return l;
             });
             foreach (var l in lines) Log(l);
@@ -1125,6 +1208,7 @@ public partial class MainWindow : Window
             {
                 var l = _boost.Revert(reopen);
                 l.AddRange(_tweaks.Revert());
+                _pro.RestoreAll();
                 return l;
             });
             foreach (var l in lines) Log(l);

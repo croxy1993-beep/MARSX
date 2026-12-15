@@ -21,6 +21,8 @@ public sealed class AppSettings
     public bool DeepTweaks { get; set; } = true;        // Windows Update, hata raporlama, şeffaflık, bildirimler
     public bool PurgeStandby { get; set; } = true;      // RAM temizleyici
     public bool OverlayEnabled { get; set; } = false;   // oyun içi FPS overlay
+    public string Mode { get; set; } = "performans";    // performans | dengeli | tasarruf
+    public bool DynamicThrottle { get; set; } = true;   // dinamik arka plan kısma + düşük disk/RAM önceliği
     public bool ExtremeMode { get; set; } = false;      // sistem sınırlarını zorla
     public bool StutterAnalysis { get; set; } = true;   // "neden takıldı?" analizi
     public bool AutoCompare { get; set; } = false;      // oyun açılınca otomatik önce/sonra ölçümü
