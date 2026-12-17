@@ -145,7 +145,7 @@ public sealed class Booster
         return found;
     }
 
-    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames, int minMb = 200, bool lowIo = true)
+    public List<string> Apply(Process game, bool aggressive, HashSet<string> gameNames, int minMb = 200, bool lowIo = true, bool trim = true)
     {
         var log = new List<string>();
         Active = true;
@@ -218,7 +218,7 @@ public sealed class Booster
                         if (lowIo) LowerExtras(p.Handle);
                     }
                     catch { }
-                    try { if (EmptyWorkingSet(p.Handle)) trimmed++; } catch { }
+                    if (trim) { try { if (EmptyWorkingSet(p.Handle)) trimmed++; } catch { } }
                 }
             }
             catch { }

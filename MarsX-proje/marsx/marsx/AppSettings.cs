@@ -19,12 +19,14 @@ public sealed class AppSettings
     public bool RestoreApps { get; set; } = true;       // oyun bitince kapatılanları geri aç
     public bool StartWithWindows { get; set; } = false; // Windows ile başlat (küçülmüş)
     public bool DeepTweaks { get; set; } = true;        // Windows Update, hata raporlama, şeffaflık, bildirimler
-    public bool PurgeStandby { get; set; } = true;      // RAM temizleyici
+    public bool PurgeStandby { get; set; } = false;     // RAM temizleyici
     public bool OverlayEnabled { get; set; } = false;   // oyun içi FPS overlay
+    public int Version { get; set; } = 0;                // ayar şeması (eski dosyaları yükseltmek için)
+    public bool QuietInGame { get; set; } = true;       // sessiz oyun modu: oyun sırasında MARSX en az iş yapar
     public string Mode { get; set; } = "performans";    // performans | dengeli | tasarruf
     public bool DynamicThrottle { get; set; } = true;   // dinamik arka plan kısma + düşük disk/RAM önceliği
     public bool ExtremeMode { get; set; } = false;      // sistem sınırlarını zorla
-    public bool StutterAnalysis { get; set; } = true;   // "neden takıldı?" analizi
+    public bool StutterAnalysis { get; set; } = false;   // "neden takıldı?" analizi
     public bool AutoCompare { get; set; } = false;      // oyun açılınca otomatik önce/sonra ölçümü
     public Dictionary<string, GameProfile> Profiles { get; set; } = new();
     public string ExtraKill { get; set; } = "";         // oyun sırasında kapatılacaklar (satır başına bir süreç adı)
@@ -39,7 +41,19 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            {
+                var st = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+                // v2: ani FPS düşüşü yapabilen ölçüm özellikleri varsayılan olarak kapatıldı, sessiz mod açıldı
+                if (st.Version < 2)
+                {
+                    st.PurgeStandby = false;
+                    st.StutterAnalysis = false;
+                    st.QuietInGame = true;
+                    st.Version = 2;
+                    st.Save();
+                }
+                return st;
+            }
         }
         catch { }
         return new AppSettings();

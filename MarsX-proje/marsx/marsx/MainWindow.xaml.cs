@@ -730,6 +730,7 @@ public partial class MainWindow : Window
         SetCompare.IsChecked = st.AutoCompare;
         SetStutter.IsChecked = st.StutterAnalysis;
         SetThrottle.IsChecked = st.DynamicThrottle;
+        SetQuiet.IsChecked = st.QuietInGame;
         SetMode(st.Mode, false);
         ExtremeChk.IsChecked = st.ExtremeMode;
         try { Booster.LoadGames(); GamesBox.Text = File.ReadAllText(Booster.GamesFile); } catch { }
@@ -782,6 +783,7 @@ public partial class MainWindow : Window
         st.AutoCompare = SetCompare.IsChecked == true;
         st.StutterAnalysis = SetStutter.IsChecked == true;
         st.DynamicThrottle = SetThrottle.IsChecked == true;
+        st.QuietInGame = SetQuiet.IsChecked == true;
         st.Save();
         if (startupChanged)
         {
@@ -1020,31 +1022,47 @@ public partial class MainWindow : Window
     }
 
     // ---------- Canlı izleme ----------
+    // Sessiz oyun modu: oyun sırasında MARSX'ın kendi ölçüm ve ekran işlerini en aza indirir
+    private bool Quiet => AppSettings.Current.QuietInGame && _gameName != null;
+    private TimeSpan _selfCpu0;
+    private DateTime _selfT0;
+
     private void Tick(object sender, EventArgs e)
     {
+        // oyun sırasında zamanlayıcı 2 sn'de bir çalışır
+        double wantMs = Quiet ? 2000 : 1000;
+        if (Math.Abs(_timer.Interval.TotalMilliseconds - wantMs) > 1) _timer.Interval = TimeSpan.FromMilliseconds(wantMs);
+
         _cpu = _sensors.Cpu();
         var (ramPct, used, total) = Sensors.RamInfo();
         _ram = ramPct;
 
         // GPU sayaçları arka planda okunur, arayüz takılmaz
-        if (_n % 2 == 0 && !_gpuBusy)
+        if (_n % 2 == 0 && !_gpuBusy && !Quiet)
         {
             _gpuBusy = true;
             _ = Task.Run(() => { try { _gpu = _sensors.Gpu(); } finally { _gpuBusy = false; } });
         }
 
-        CpuSpark.Push(_cpu); BigCpu.Push(_cpu);
-        CpuVal.Text = $"%{_cpu:0}";
-        RamSpark.Push(_ram); BigRam.Push(_ram);
-        RamVal.Text = $"%{_ram:0}";
-        RamSub.Text = $"{used:0.0} / {total:0.0} GB";
-        if (_gpu >= 0) { GpuSpark.Push(_gpu); BigGpu.Push(_gpu); GpuVal.Text = $"%{_gpu:0}"; }
-        else GpuVal.Text = "—";
+        // pencere simge durumundayken oyun sırasında ekran güncellenmez
+        bool ui = !(Quiet && WindowState == WindowState.Minimized);
+        if (ui)
+        {
+            CpuSpark.Push(_cpu); BigCpu.Push(_cpu);
+            CpuVal.Text = $"%{_cpu:0}";
+            RamSpark.Push(_ram); BigRam.Push(_ram);
+            RamVal.Text = $"%{_ram:0}";
+            RamSub.Text = $"{used:0.0} / {total:0.0} GB";
+            if (_gpu >= 0) { GpuSpark.Push(_gpu); BigGpu.Push(_gpu); GpuVal.Text = $"%{_gpu:0}"; }
+            else GpuVal.Text = "—";
+        }
 
         // canlı FPS grafiği ve takılma analizi
-        _disk = _sensors.Disk();
-        DiskSpark.Push(_disk);
-        DiskVal.Text = $"%{_disk:0}";
+        if (!Quiet || AppSettings.Current.StutterAnalysis)
+        {
+            _disk = _sensors.Disk();
+            if (ui) { DiskSpark.Push(_disk); DiskVal.Text = $"%{_disk:0}"; }
+        }
         if (_live.Running)
         {
             var (liveFps, _) = _live.Snapshot();
@@ -1053,7 +1071,7 @@ public partial class MainWindow : Window
         TrackStutter();
 
         // Dinamik arka plan kısma: oyun sırasında sonradan CPU çalmaya başlayanları kıs
-        if (_boost.Active && AppSettings.Current.DynamicThrottle && _n % 2 == 0 && !_proBusy)
+        if (_boost.Active && AppSettings.Current.DynamicThrottle && _n % 3 == 0 && !_proBusy)
         {
             _proBusy = true;
             int gpid = _gamePid;
@@ -1061,19 +1079,23 @@ public partial class MainWindow : Window
             {
                 try
                 {
+                    Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;   // tarama oyunun önüne geçmesin
                     var extraSafe = AppSettings.Lines(AppSettings.Current.ExtraSafe);
                     var logs = _pro.Tick(gpid, name => Booster.IsSafeName(name) || extraSafe.Contains(name));
                     if (logs.Count > 0) Dispatcher.Invoke(() => { foreach (var msg in logs) Log(msg); });
                 }
                 catch { }
-                finally { _proBusy = false; }
+                finally { try { Thread.CurrentThread.Priority = ThreadPriority.Normal; } catch { } _proBusy = false; }
             });
         }
 
         if (_boost.Active) { _sumCpu += _cpu; _sumRam += _ram; _ticks++; }
 
         // GPU ayrıntısı (nvidia-smi): pencere açıkken ya da oyun varken, arka planda
-        if (_n % 3 == 0 && !_gpuReadBusy && (WindowState != WindowState.Minimized || _gameName != null))
+        bool wantGpuInfo = Quiet
+            ? (AppSettings.Current.OverlayEnabled && _n % 5 == 0)              // oyun sırasında nadiren, sadece overlay açıksa
+            : (_n % 3 == 0 && WindowState != WindowState.Minimized);
+        if (wantGpuInfo && !_gpuReadBusy)
         {
             _gpuReadBusy = true;
             _ = Task.Run(() =>
@@ -1082,7 +1104,7 @@ public partial class MainWindow : Window
                 finally { _gpuReadBusy = false; }
             });
         }
-        ShowGpuInfo();
+        if (ui) ShowGpuInfo();
         HandleOverlay();
 
         // RAM temizleyici: oyun modu açıkken, boş bellek bittiğinde bekleme listesini boşaltır
@@ -1101,7 +1123,7 @@ public partial class MainWindow : Window
         }
 
         if (++_n % 2 == 0 && !_busy) CheckGame();
-        UpdateBottleneck();
+        if (ui) UpdateBottleneck();
     }
 
     private void UpdateBottleneck()
@@ -1162,26 +1184,33 @@ public partial class MainWindow : Window
         bool deep = prof != null ? prof.DeepTweaks : AppSettings.Current.DeepTweaks;
         _activePurge = prof != null ? prof.PurgeStandby : AppSettings.Current.PurgeStandby;
         bool extreme = AppSettings.Current.ExtremeMode;
-        if (extreme) { aggr = true; deep = true; _activePurge = true; }
+        if (extreme) { aggr = true; deep = true; }
         string mode = AppSettings.Current.Mode;
         if (mode == "dengeli") { aggr = false; deep = false; extreme = false; _activePurge = false; }
         bool light = mode == "tasarruf";
         bool lowIo = AppSettings.Current.DynamicThrottle;
+        bool trim = Sensors.RamInfo().pct >= 80;   // RAM yeterince boşsa sıkıştırma yapma (geri sayfalama takılma yapar)
         if (prof != null) Log($"Profil uygulanıyor: {gn}");
         try
         {
             _gamePid = g?.Id ?? -1;
             _sessionStart = DateTime.Now;
+            using (var me = Process.GetCurrentProcess()) { _selfCpu0 = me.TotalProcessorTime; }
+            _selfT0 = DateTime.UtcNow;
             _sumCpu = 0; _sumRam = 0; _ticks = 0;
 
             var lines = await Task.Run(() =>
             {
                 if (light) return _boost.Light(g);                       // tasarruf: sadece oyun önceliği
                 var l = _tweaks.Apply(deep, extreme);                   // güç planı, servisler, Game Bar, zamanlayıcı
-                l.AddRange(_boost.Apply(g, aggr, _games, extreme ? 100 : 200, lowIo));      // öncelik, kapatma, RAM
+                l.AddRange(_boost.Apply(g, aggr, _games, extreme ? 100 : 200, lowIo, trim));      // öncelik, kapatma, RAM
                 return l;
             });
             foreach (var l in lines) Log(l);
+            if (AppSettings.Current.QuietInGame)
+            {
+                try { using var me2 = Process.GetCurrentProcess(); me2.PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+            }
             BoostText.Text = "GERİ AL";
             StatusText.Text = gn != null ? $"OYUN MODU AKTİF · {gn}" : "OYUN MODU AKTİF";
         }
@@ -1202,6 +1231,14 @@ public partial class MainWindow : Window
                 var d = DateTime.Now - _sessionStart;
                 report = $"Oturum raporu: {(int)d.TotalMinutes} dk {d.Seconds} sn · ort. CPU %{_sumCpu / _ticks:0} · ort. RAM %{_sumRam / _ticks:0} · " +
                          $"{_boost.LastKilled} uygulama kapatıldı, {_boost.LastLowered} düşük önceliğe alındı, ~{_boost.LastFreedMb} MB RAM serbest kaldı.";
+                try
+                {
+                    using var me4 = Process.GetCurrentProcess();
+                    double wall = Math.Max(1, (DateTime.UtcNow - _selfT0).TotalSeconds);
+                    double self = (me4.TotalProcessorTime - _selfCpu0).TotalSeconds / (wall * Math.Max(1, Environment.ProcessorCount)) * 100;
+                    report += $" MARSX'ın kendi yükü: %{self:0.0} CPU.";
+                }
+                catch { }
             }
 
             var lines = await Task.Run(() =>
@@ -1214,6 +1251,7 @@ public partial class MainWindow : Window
             foreach (var l in lines) Log(l);
             if (report != null) Log(report);
 
+            try { using var me3 = Process.GetCurrentProcess(); me3.PriorityClass = ProcessPriorityClass.Normal; } catch { }
             BoostText.Text = "ŞİMDİ OPTİMİZE ET";
             StatusText.Text = _armed ? "Oyun bekleniyor…" : "Otomatik mod kapalı";
         }

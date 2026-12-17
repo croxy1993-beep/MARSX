@@ -628,6 +628,9 @@
                                     <StackPanel Margin="0,0,10,0">
                                         <Button Style="{StaticResource GhostBtn}" Padding="16,9" HorizontalAlignment="Left" Margin="0,0,0,14"
                                                 Content="MASAÜSTÜNE KISAYOL OLUŞTUR" Click="QuickShortcut_Click"/>
+                                        <CheckBox x:Name="SetQuiet" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
+                                                  Content="Sessiz oyun modu (önerilen): oyun sırasında MARSX ölçümleri ve ekran güncellemelerini en aza indirir, ani FPS düşüşünü önler"
+                                                  Click="SettingChanged"/>
                                         <CheckBox x:Name="SetThrottle" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
                                                   Content="Dinamik arka plan kısma: oyun sırasında CPU çalan uygulamaları anında kıs, düşük disk/RAM önceliği ver"
                                                   Click="SettingChanged"/>
@@ -642,13 +645,13 @@
                                       Content="Oyun içi overlay (FPS, %1 low, sıcaklık) · kenarlıksız pencere modunda görünür"
                                       Click="OverlayChanged"/>
                                         <CheckBox x:Name="SetStutter" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
-                                                  Content="Takılma analizi: oyun sırasında takılmanın sebebini bul (PresentMon arka planda çalışır)"
+                                                  Content="Takılma analizi (tanı aracı): sebebi bulur ama PresentMon çalıştığı için hafif yük getirir, sadece test ederken aç"
                                                   Click="SettingChanged"/>
                                         <CheckBox x:Name="SetCompare" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
                                                   Content="Otomatik önce/sonra ölçümü (oyun açılınca ~40 sn oyun modu KAPALI ölçülür, sonra açılıp tekrar ölçülür)"
                                                   Click="SettingChanged"/>
                                         <CheckBox x:Name="SetPurge" Style="{StaticResource MarsCheck}" Margin="0,0,0,14"
-                                                  Content="RAM temizleyici (boş bellek bitince bekleme listesini boşalt)" Click="SettingChanged"/>
+                                                  Content="RAM temizleyici (deneysel, bazı sistemlerde ani takılma yapar, varsayılan kapalı)" Click="SettingChanged"/>
 
                                         <TextBlock Text="OYUN LİSTESİ (satır başına bir süreç adı, .exe olmadan)" Foreground="#B8A9AD" FontSize="12"/>
                                         <TextBox x:Name="GamesBox" Style="{StaticResource MarsBox}" Height="90" Margin="0,6,0,14"/>
