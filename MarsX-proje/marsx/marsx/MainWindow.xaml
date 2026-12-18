@@ -563,8 +563,12 @@
                                         <Path Data="{StaticResource IcInfo}" Style="{StaticResource Ico}" Width="22" Height="22"/>
                                         <TextBlock Text="SİSTEM SAĞLIK KONTROLÜ" Style="{StaticResource Head}" Margin="10,0,0,0"/>
                                     </StackPanel>
-                                    <Button HorizontalAlignment="Right" Style="{StaticResource GhostBtn}" Padding="14,6"
-                                            Content="YENİLE" Click="HealthBtn_Click"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Style="{StaticResource RedBtn}" Padding="14,6" FontSize="11" Margin="0,0,8,0"
+                                                Content="OYUN ÖNCESİ KONTROL" Click="ReadyBtn_Click"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="14,6" FontSize="11"
+                                                Content="YENİLE" Click="HealthBtn_Click"/>
+                                    </StackPanel>
                                 </Grid>
                                 <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl x:Name="HealthList"/>
@@ -626,8 +630,10 @@
 
                                 <ScrollViewer Grid.Row="1" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto">
                                     <StackPanel Margin="0,0,10,0">
-                                        <Button Style="{StaticResource GhostBtn}" Padding="16,9" HorizontalAlignment="Left" Margin="0,0,0,14"
+                                        <Button Style="{StaticResource GhostBtn}" Padding="16,9" HorizontalAlignment="Left" Margin="0,0,0,8"
                                                 Content="MASAÜSTÜNE KISAYOL OLUŞTUR" Click="QuickShortcut_Click"/>
+                                        <Button Style="{StaticResource GhostBtn}" Padding="16,9" HorizontalAlignment="Left" Margin="0,0,0,14"
+                                                Content="TANI PAKETİ OLUŞTUR (sorun olunca masaüstüne zip bırakır)" Click="DiagBtn_Click"/>
                                         <CheckBox x:Name="SetQuiet" Style="{StaticResource MarsCheck}" Margin="0,0,0,10"
                                                   Content="Sessiz oyun modu (önerilen): oyun sırasında MARSX ölçümleri ve ekran güncellemelerini en aza indirir, ani FPS düşüşünü önler"
                                                   Click="SettingChanged"/>

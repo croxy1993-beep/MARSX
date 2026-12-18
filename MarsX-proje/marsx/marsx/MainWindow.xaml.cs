@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     private DispatcherTimer _toastTimer;
     private bool _hotkeyOk;
     private const int HotkeyId = 0x4D58;
+    private const int PanicId = 0x4D59;
+    private bool _panicOk;
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint vk);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     private readonly List<string> _logPlain = new();
@@ -181,6 +183,7 @@ public partial class MainWindow : Window
             var h = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(h)?.AddHook(WndProc);
             _hotkeyOk = RegisterHotKey(h, HotkeyId, 0x0003, 0x4D); // Ctrl+Alt+M
+            _panicOk = RegisterHotKey(h, PanicId, 0x0007, 0x4D);   // Ctrl+Alt+Shift+M (panik)
         }
         catch { }
     }
@@ -193,7 +196,29 @@ public partial class MainWindow : Window
             Toast("Ctrl+Alt+M · oyun modu değiştiriliyor…", "ok");
             BoostBtn_Click(this, new RoutedEventArgs());
         }
+        else if (msg == 0x0312 && wParam.ToInt32() == PanicId)
+        {
+            handled = true;
+            Panic();
+        }
         return IntPtr.Zero;
+    }
+
+    // Panik tuşu: geçici tüm ayarları geri alır, otomatik modu kapatır
+    private async void Panic()
+    {
+        SetArmed(false);
+        _manual = false;
+        _userReverted = true;
+        if (_boost.Active || _tweaks.Active)
+        {
+            if (!_busy) await DoRevert();
+            else Log("Panik: işlem sürüyor, bitince tekrar bas.", "warn");
+        }
+        _live.Stop();
+        _overlay?.Hide();
+        Toast("PANİK: geçici ayarlar geri alındı, otomatik mod kapandı.", "warn");
+        Log("Panik tuşu: geçici ayarlar geri alındı, otomatik mod kapatıldı.", "warn");
     }
 
     // Köşede kısa süre görünen bildirim kartı
@@ -219,6 +244,7 @@ public partial class MainWindow : Window
         _timer.Start();
         Log("MARSX hazır.");
         if (_hotkeyOk) Log("Kısayol: Ctrl+Alt+M oyun modunu açar/kapatır.", "info");
+        if (_panicOk) Log("Panik tuşu: Ctrl+Alt+Shift+M her şeyi geri alır.", "info");
         if (AppSettings.Current.AutoArm) SetArmed(true);
 
         await RunScan();     // her açılışta tarama
@@ -234,7 +260,7 @@ public partial class MainWindow : Window
         _pro.RestoreAll();
         _live.Stop();
         _overlay?.Close();
-        try { UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId); } catch { }
+        try { var hh = new WindowInteropHelper(this).Handle; UnregisterHotKey(hh, HotkeyId); UnregisterHotKey(hh, PanicId); } catch { }
     }
 
     private void TitleBar_Down(object sender, MouseButtonEventArgs e)
@@ -620,6 +646,47 @@ public partial class MainWindow : Window
         var lines = await Task.Run(() => GameConfig.Restore(t));
         foreach (var l in lines) Log(l);
         CfgPreview_Click(sender, e);
+    }
+
+    // ---------- Oyun öncesi kontrol ve tanı paketi ----------
+    private async void ReadyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        HealthList.Items.Clear();
+        HealthList.Items.Add(new TextBlock { Text = "Kontrol ediliyor… (~3 sn)", Foreground = B("#8F7C81"), Margin = new Thickness(0, 0, 0, 8) });
+        var gs = _gpuStats;
+        List<(bool ok, string text)> list;
+        try { list = await Task.Run(() => Readiness.Run(gs)); }
+        catch (Exception ex) { Log("Hata: hazırlık kontrolü · " + ex.Message, "error"); return; }
+
+        HealthList.Items.Clear();
+        foreach (var (ok, text) in list)
+        {
+            HealthList.Items.Add(new TextBlock
+            {
+                Text = (ok ? "✔  " : "⚠  ") + text,
+                Foreground = B(ok ? "#7FE3A5" : "#FFB84D"),
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 13,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+        }
+        int bad = list.Count(x => !x.ok);
+        Toast(bad == 0 ? "Hazırsın: sorun bulunmadı." : $"{bad} uyarı var, listeye bak.", bad == 0 ? "ok" : "warn");
+        Log(bad == 0 ? "Oyun öncesi kontrol: sorun yok." : $"Oyun öncesi kontrol: {bad} uyarı.", bad == 0 ? "ok" : "warn");
+    }
+
+    private async void DiagBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var lines = _logPlain.ToList();
+        string summary = $"{CpuText.Text} | {GpuText.Text} | {RamText.Text} | {DiskText.Text} | puan {ScoreText.Text} | mod {AppSettings.Current.Mode}";
+        try
+        {
+            string zip = await Task.Run(() => DiagPack.Create(lines, summary));
+            Toast("Tanı paketi masaüstünde hazır.");
+            Log("Tanı paketi oluşturuldu: " + zip, "ok");
+            try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{zip}\"") { UseShellExecute = true }); } catch { }
+        }
+        catch (Exception ex) { Log("Hata: tanı paketi · " + ex.Message, "error"); }
     }
 
     // ---------- Mod kartları ----------
